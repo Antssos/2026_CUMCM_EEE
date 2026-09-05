@@ -73,3 +73,10 @@ credentials/
 *.pem
 *.key
 参考/
+
+# 2025 A题各问详解的本地结果、测试和历史记录
+25A/问题详解/*/result/
+25A/问题详解/*/results/
+25A/问题详解/*/test/
+25A/问题详解/*/tests/
+25A/问题详解/*/history/
