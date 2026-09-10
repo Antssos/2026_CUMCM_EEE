@@ -1,0 +1,13 @@
+record_type,id,x_m,y_m,value
+input_sensor,1,-600.000000,0.000000,23.962489
+input_sensor,2,900.000000,-400.000000,126.869898
+input_sensor,3,0.000000,1000.000000,296.565051
+polygon_vertex,1,281.967727,410.565548,
+polygon_vertex,2,296.634294,379.906083,
+polygon_vertex,3,318.794475,389.295404,
+polygon_vertex,4,302.662388,420.199138,
+diameter_endpoint,1,281.967727,410.565548,
+diameter_endpoint,2,318.794475,389.295404,
+diameter_m,,,,42.527972
+diameter_circle_radius_m,,,,21.263986
+diameter_circle_covers,,,,1
