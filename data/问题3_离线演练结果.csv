@@ -1,0 +1,2 @@
+seed,source_count,cleared_count,clear_rate,worst_coverage_distance_m,base_route_length_m,total_distance_m,virtual_time_s,measure_count,opportunistic_measure_count,localization_measure_count,clear_count,failed_clear_count,safe_containment_passed,unresolved_count
+20260911,12,12,1,988.511420436013,6900,22150.7431004728,5268.14862009456,130,33,7,12,0,1,0
