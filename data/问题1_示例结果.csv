@@ -11,3 +11,7 @@ diameter_endpoint,2,318.794475,389.295404,
 diameter_m,,,,42.527972
 diameter_circle_radius_m,,,,21.263986
 diameter_circle_covers,,,,1
+mec_center,,300.381101,399.930476,
+mec_radius_m,,,,21.263986
+mec_support_vertex,1,281.967727,410.565548,
+mec_support_vertex,3,318.794475,389.295404,
