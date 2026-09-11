@@ -1,0 +1,2 @@
+seed,source_count,directional_count,cleared_count,clear_rate,guarantee_grid_points,guarantee_coverage_radius_m,search_route_length_m,total_distance_m,virtual_time_s,measure_count,opportunistic_measure_count,opportunistic_failure_count,clear_count,failed_clear_count,fallback_clear_count,safe_containment_passed,unresolved_count
+20260911,12,8,12,1,37,484.974226119286,40287.353779653,60510.9843181069,15815.1968636211,430,24,18,12,358,369,1,0

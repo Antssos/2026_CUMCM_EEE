@@ -1,0 +1,3 @@
+scenario,source_count,cleared_count,clear_rate,total_distance_m,virtual_time_s,measure_count,fallback_clear_count,failed_clear_count,safe_containment_passed,unresolved_count
+boundary_outward_10,10,10,1,54643.694073502,15552.7388147003,693,142,139,1,0
+boundary_outward_16,16,16,1,61384.5133385533,16786.9026677104,592,299,293,1,0
