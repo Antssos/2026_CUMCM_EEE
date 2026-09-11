@@ -1,5 +1,9 @@
 function result = problem2SecondPoint(figureFile, resultFile)
-%PROBLEM2SECONDPOINT 连续近似优化后用几何MEC上下界复评第二检测点。
+%PROBLEM2SECONDPOINT 鲁棒直径初筛后以最坏MEC半径复评第二检测点。
+%   第二次测量前同时枚举首次先验中的可能源位置与未来可能播报
+%   方位。近似定位尺度只用于连续优化产生种子；有限候选点先按
+%   最坏定位区域直径上界筛选，最终按最坏MEC半径上界选择，并以
+%   直径上界作为同等MEC表现下的次级判据。
 
 persistent cachedResult
 useCache = nargin == 0;
@@ -51,10 +55,17 @@ angleMetrics = candidateMetrics(anglePoint, validationGrid, epsDeg, centers, rad
 optimalMetrics = candidateMetrics(optimalPoint, validationGrid, epsDeg, centers, radii);
 baselineMetrics = candidateMetrics(baselinePoint, validationGrid, epsDeg, centers, radii);
 
-% 只在近似最优点邻域生成短名单，再用真实交会多边形的MEC复评。
-[dx, dy] = ndgrid(-40:20:40);
-candidates = unique([optimalPoint.' + [dx(:), dy(:)]; ...
-    anglePoint.'; baselinePoint.'], "rows");
+% 从三类互补种子周围生成有限候选集：交会角点提供侧向几何，
+% 近似minimax点提供连续搜索结果，工程基准点用于防止局部遗漏。
+% 后续真实多边形评价同时给出鲁棒直径与MEC内外包界。
+[dx, dy] = ndgrid(-60:20:60);
+offsets = [dx(:),dy(:)];
+seedPoints = [optimalPoint.'; anglePoint.'; baselinePoint.'];
+candidates = zeros(0,2);
+for seed = 1:size(seedPoints,1)
+    candidates = [candidates; seedPoints(seed,:) + offsets]; %#ok<AGROW>
+end
+candidates = unique([candidates; seedPoints],"rows");
 feasible = candidates(:,2) >= 0;
 for k = 1:size(candidates,1)
     feasible(k) = feasible(k) && max(activeConstraints( ...
@@ -66,19 +77,31 @@ if isempty(candidates)
         "优化结果周围没有同时满足接收保证和 5 m 分离要求的候选第二检测点。");
 end
 
-coarseBounds = localizationMecBounds(candidates,epsDeg,0.25);
-coarseUpper = coarseBounds(:,2);
-[~, order] = sort(coarseUpper);
-shortlist = candidates(order(1:min(5,numel(order))),:);
+coarseStepDeg = 0.25;
+fineStepDeg = 0.05;
+coarseGeometryBounds = localizationGeometryBounds( ...
+    candidates,epsDeg,coarseStepDeg);
 
-fineBounds = localizationMecBounds(shortlist,epsDeg,0.05);
-[~, best] = min(fineBounds(:,2));
+% 对应注释公式中的最坏定位直径：先最小化直径上界，并用MEC上界
+% 打破并列。这里只做短名单筛选，不把近似尺度当作最终定位结论。
+[~, order] = sortrows(coarseGeometryBounds(:,[2,4]),[1,2]);
+shortlistSize = min(10,numel(order));
+shortlist = candidates(order(1:shortlistSize),:);
+
+fineGeometryBounds = localizationGeometryBounds( ...
+    shortlist,epsDeg,fineStepDeg);
+
+% 最终方向采用最坏MEC半径：优先最小化MEC上界，若数值上并列，
+% 再选择最坏直径上界较小的候选点，不引入清除动作或时间权重。
+[~, fineOrder] = sortrows(fineGeometryBounds(:,[4,2]),[1,2]);
+best = fineOrder(1);
 geometricPoint = shortlist(best,:).';
-geometricBounds = fineBounds(best,:);
+geometricBounds = fineGeometryBounds(best,:);
 geometricMetrics = candidateMetrics(geometricPoint, validationGrid, epsDeg, centers, radii);
 
 referencePoints = [anglePoint, optimalPoint, baselinePoint];
-referenceBounds = localizationMecBounds(referencePoints.',epsDeg,0.05);
+referenceGeometryBounds = localizationGeometryBounds( ...
+    referencePoints.',epsDeg,fineStepDeg);
 
 result.anglePoint = anglePoint;
 result.optimalPoint = optimalPoint;
@@ -88,10 +111,18 @@ result.angleMetrics = angleMetrics;
 result.optimalMetrics = optimalMetrics;
 result.baselineMetrics = baselineMetrics;
 result.geometricMetrics = geometricMetrics;
-result.geometricMecBounds = geometricBounds;
-result.referenceMecBounds = referenceBounds;
-result.mecAngleStepDeg = 0.05;
+result.geometricDiameterBounds = geometricBounds(1:2);
+result.geometricMecBounds = geometricBounds(3:4);
+result.referenceDiameterBounds = referenceGeometryBounds(:,1:2);
+result.referenceMecBounds = referenceGeometryBounds(:,3:4);
+result.coarseGeometryBounds = coarseGeometryBounds;
+result.fineGeometryBounds = fineGeometryBounds;
+result.coarseAngleStepDeg = coarseStepDeg;
+result.mecAngleStepDeg = fineStepDeg;
 result.mecShortlistSize = size(shortlist,1);
+result.candidateCount = size(candidates,1);
+result.selectionCriterion = ...
+    "最坏直径上界初筛；最坏MEC半径上界主选；最坏直径上界次选";
 result.angleExitflag = angleExitflag;
 result.errorExitflag = errorExitflag;
 result.angleIterations = angleOutput.iterations;
@@ -103,12 +134,15 @@ if strlength(resultFile) > 0
     names = ["最大最坏交会角"; "近似minimax"; "工程基准"; "MEC复评"];
     points = [anglePoint.'; optimalPoint.'; baselinePoint.'; geometricPoint.'];
     metrics = [angleMetrics; optimalMetrics; baselineMetrics; geometricMetrics];
-    mecBounds = [referenceBounds; geometricBounds];
+    geometryBounds = [referenceGeometryBounds; geometricBounds];
     output = table(names, points(:,1), points(:,2), ...
-        [metrics.minAngle].', [metrics.worstError].', mecBounds(:,1), mecBounds(:,2), ...
+        [metrics.minAngle].', [metrics.worstError].', ...
+        geometryBounds(:,1), geometryBounds(:,2), ...
+        geometryBounds(:,3), geometryBounds(:,4), ...
         [metrics.maxConstraint].', ...
         VariableNames=["方案","局部x_m","局部y_m","最坏交会角_deg", ...
-        "近似最坏定位尺度_m","最坏MEC半径下界_m","最坏MEC半径上界_m", ...
+        "近似最坏定位尺度_m","最坏直径下界_m","最坏直径上界_m", ...
+        "最坏MEC半径下界_m","最坏MEC半径上界_m", ...
         "最大约束违反_m"]);
     writetable(output, resultFile);
 end

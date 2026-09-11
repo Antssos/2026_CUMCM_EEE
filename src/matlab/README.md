@@ -10,8 +10,9 @@
 
 题 2：problem2SecondPoint
       ├─ problem2FirstPriorClearance
-      └─ localizationMecBounds
-          └─ minimumEnclosingCircle2D
+      ├─ localizationGeometryBounds
+      │   └─ minimumEnclosingCircle2D
+      └─ localizationMecBounds（兼容包装）
 
 题 3：problem3AllDirection ── problem3OfflineSimulator（默认离线模拟）
       │                       或 officialJammersClient（官方练习）
@@ -36,8 +37,9 @@ runQ3 / runQ4
 | `problem1Localization.m` | 题 1：把每次示向及其误差转为两个半平面，求公共可行多边形，并报告其直径圆和最小包围圆（MEC）。 | 输入检测点 `n×2`、方位 `n×1`、误差；输出 `vertices`、`diameter`、`mecCenter`、`mecRadius` 等结构体字段。 |
 | `minimumEnclosingCircle2D.m` | 通用二维 MEC 求解器。枚举由 1、2、3 个点支撑的候选圆，保留覆盖全部输入点的最小圆。 | 输入有限的 `n×2` 点集；输出圆心、半径、支撑点下标。 |
 | `problem2FirstPriorClearance.m` | 题 2 的标准局部几何校验。精确计算第二检测点到首次先验扇环的最短距离。 | 返回到 (5\le r\le1500,\ |\phi|\le\varepsilon) 先验区域的距离及 5 m 严格分离阈值。 |
-| `localizationMecBounds.m` | 题 2 的连续方位离散复核。对第二观测点的可能方位进行扫描，以内、外包先验多边形构造 MEC 半径下界/上界。 | 输入一个或多个、且距首次先验区域严格大于 5 m 的第二点；每行输出 `[lowerBound, upperBound]`。非法点会报错。 |
-| `problem2SecondPoint.m` | 题 2：先以最坏交会角和近似最小极大定位尺度分别优化，再用 `localizationMecBounds` 对短名单做几何复核。可选导出 CSV 表和 PNG 图。 | 返回四类候选点、评价指标、MEC 界及优化器状态；仅接受 `fminimax` 的成功退出状态和满足全部约束的点。 |
+| `localizationGeometryBounds.m` | 题 2 的统一鲁棒几何复核。把首次先验中的可能源方向连同未来第二次读数中心的 `±1°` 偏移映射为连续播报角区间，以内、外包先验多边形计算最坏直径和最坏 MEC 半径的下界/上界。 | 输入一个或多个、且距首次先验区域严格大于 5 m 的第二点；每行输出 `[直径下界, 直径上界, MEC下界, MEC上界]`，第二输出给出角度范围与网格证书。 |
+| `localizationMecBounds.m` | 兼容原有调用的 MEC 包装器，内部复用 `localizationGeometryBounds`。 | 每行仍输出 `[MEC下界, MEC上界]`；保留原错误标识符。 |
+| `problem2SecondPoint.m` | 题 2：先以最坏交会角和近似定位尺度产生互补种子，再对有限候选集按鲁棒直径上界初筛，最后按鲁棒 MEC 上界主选、直径上界次选。可选导出 CSV 表和 PNG 图。 | 返回四类候选点、近似指标、直径/MEC 界、候选数、网格精度及优化器状态；仅接受 `fminimax` 的成功退出状态和满足全部约束的点。 |
 | `problem3OfflineSimulator.m` | 题 3 全向源的可复现实验环境，实现 `measure`、`clear` 和机器人运动/时间统计。 | 由随机种子生成源位置和接收半径；`HasGroundTruth=true`。 |
 | `problem3AllDirection.m` | 题 3 端到端策略：六边形搜索点覆盖、20 个频道扫描、机会补测、基于安全域 MEC 的自适应定位和清除。 | 可选图、结果表、种子、源数、模拟器；返回策略状态和机器人统计。 |
 | `problem4OfflineSimulator.m` | 题 4 混合源离线环境；在题 3 规则上增加定向源的半平面接收约束，也支持注入固定场景。 | 提供位置、接收半径、是否定向、方向等真值。 |
@@ -52,7 +54,8 @@ runQ3 / runQ4
 
 1. 每条带误差的方位观测被转换为两条边界射线对应的半平面。
 2. 半平面相交得到目标位置的凸可行域；题 1 直接报告其顶点、直径和 MEC。
-3. 题 2 在候选第二观测点上评估最坏交会角和近似误差，再对少量优选点枚举可能第二方位，得到 MEC 半径的上下界。
+3. 题 2 在候选第二观测点上评估最坏交会角和近似误差；几何复评把 `真实源方向 + 未来读数偏移` 转换为所有可能第二次播报方位，分别计算定位区域直径和 MEC 半径的上下界。
+4. 有限候选集先按最坏直径上界筛成短名单，再按最坏 MEC 半径上界选择最终点；MEC近似并列时，以直径上界作为次级判据。
 
 题 2 使用 `fminimax`，因此需要 MATLAB Optimization Toolbox。`problem2SecondPoint()` 无参调用时会缓存结果；传入输出路径时会写表格或导出图像。
 
