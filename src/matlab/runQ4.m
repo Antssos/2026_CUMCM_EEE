@@ -19,6 +19,7 @@ if ~isscalar(offlineSet)||~ismember(offlineSet,[0,1])
 end
 
 if offlineSet==0
+    robotId=resolveJammersRobotId(robotId);
     [result,runDirectory]=runOfficialPracticeMatlab(4,robotId,outputRoot);
 else
     result=problem4MixedDirection("","",seed,sourceCount);

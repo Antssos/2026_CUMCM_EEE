@@ -100,7 +100,7 @@ r3 = runQ3(1);                         % 离线：默认种子、12个源
 r4 = runQ4(1);
 ```
 
-`runQ3()` / `runQ4()` 顶部的 `defaultOfflineSet=0` 是默认开关；改成 `1` 即默认离线。旧写法 `runQ3("team_id")`、`runQ4("team_id")` 仍按线上模式运行。线上也会读取环境变量 `JAMMERS_ROBOT_ID`，未提供时才在命令行询问，并在 `results/generated/plaintext_logs/q[3|4]-<timestamp>/` 写出：
+`runQ3()` / `runQ4()` 顶部的 `defaultOfflineSet=0` 是默认开关；改成 `1` 即默认离线。旧写法 `runQ3("team_id")`、`runQ4("team_id")` 仍按线上模式运行。线上队号按“调用参数 → 环境变量 `JAMMERS_ROBOT_ID` → 被 Git 忽略的 `local/simulator_robot_id.txt`”自动读取；三处都没有时才首次询问并保存。线上日志写入 `results/generated/plaintext_logs/q[3|4]-<timestamp>/`：
 
 - `run.log`：MATLAB 控制台日志；
 - `events.jsonl`：逐次 HTTP 事件，机器人编号已脱敏；
