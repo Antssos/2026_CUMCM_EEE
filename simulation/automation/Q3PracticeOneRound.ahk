@@ -5,8 +5,7 @@
 
 ; Q3PracticeOneRound.ahk
 ; One problem-3 PRACTICE round only. It has no formal-test route.
-; F9 = run one round; F8 = show coordinates/color for calibration;
-; Esc / F10 = emergency stop. Do not run before completing the config below.
+; Launching this script runs one round immediately. Esc / F10 = emergency stop.
 
 ; ================= USER MUST EDIT THESE CONFIGURATION VALUES ==============
 Config := {
@@ -56,30 +55,19 @@ Thread "Interrupt", 0
 global IsRunning := false
 global MatlabPid := 0
 
-; CoordMode is thread-local in AutoHotkey. Every F8/F9 hotkey thread must
+; CoordMode is thread-local in AutoHotkey. Every hotkey/timer thread must
 ; reapply this setting, otherwise a moved simulator window breaks all clicks.
 SetClientCoordMode() {
     CoordMode "Mouse", "Client"
     CoordMode "Pixel", "Client"
 }
 
-$F9::RunOneTest()
 $F8::CalibrationMode()
 $^F8::CalibrationMode()
 Esc::EmergencyStop()
 F10::EmergencyStop()
 
-; Double-clicking never starts a test. This explicit opt-in argument permits
-; a deliberately launched one-round run, for example from Codex.
-if A_Args.Length = 1 && A_Args[1] = "--run"
-    SetTimer(RunOneTest, -1)
-else
-    SetTimer(ShowReadyTip, -1)
-
-ShowReadyTip() {
-    ToolTip "Q3 AHK 已加载`nF8 / Ctrl+F8：标定`nF9：执行一轮`nEsc / F10：停止"
-    SetTimer ClearToolTip, -3500
-}
+SetTimer(RunOneTest, -1)
 
 RunOneTest() {
     global IsRunning, Config
@@ -107,8 +95,7 @@ RunOneTest() {
         ClickConfirm()
         Sleep Config.AfterConfirmDelayMs
         ClickReturn()
-        ToolTip "Q3 演练单轮完成。"
-        SetTimer ClearToolTip, -2000
+        ExitApp
     } catch Error as err {
         MsgBox err.Message, "Q3 演练自动化已停止", "Iconx"
     } finally {

@@ -2,27 +2,17 @@
 
 `Q3PracticeOneRound.ahk` 与 `Q4PracticeOneRound.ahk` 分别执行一次问题3/4演练：点击开始后按各自时序启动 MATLAB `-batch`，等待完成弹窗、点击确认并返回演练页。两者都没有正式测试入口、循环、OCR、截图识别或图像识别；默认启动等待均为 5 秒，完成弹窗最多等待 5 秒，确认后仅等待 100 ms。
 
-## 首次标定
-
-1. 安装并使用 **AutoHotkey v2**。本机解释器路径为 `AutoHotkey64.exe`。
-2. 打开模拟器，停在演练主页；双击脚本不会点击任何位置。
-3. 选择要运行的脚本，把鼠标依次放到对应的“开始问题3/4演练测试”“确认”“返回演练测试”上，按 `F8`。ToolTip 会显示客户区 `X/Y`，填到该脚本顶部对应配置。Q3 与 Q4 坐标必须分别标定；脚本已在每次 F8/F9 热键中强制使用客户区坐标，因此移动模拟器窗口不会再改变标定值。
-4. 完成弹窗使用 4 个固定像素联合检测：确认按钮的悬停绿色、弹窗白色背景、底部浅色区域和外围灰色遮罩。等待检测前，脚本会先把鼠标移动到确认坐标，使按钮主动进入已标定的悬停颜色；任意两个特征匹配后立即点击确认。
-5. 用模拟器窗口标题填写 `TargetWindow`。推荐精确标题；若标题会变化，使用唯一的 `ahk_exe xxx.exe` 选择器。
-
 ## 运行一轮
 
-保持模拟器在演练主页，按 `F9`。AHK 在点击前都会重新激活目标窗口；MATLAB 用 `RunWait` 等待到真实结束。成功时对应的 `Q3.m`/`Q4.m` 会向 `simulation/automation/csv/problem3.csv`/`problem4.csv` 追加一行。若 MATLAB 本身运行超过预算，流程会如实等待，不会强制终止。
+保持模拟器在演练主页，直接启动对应小问的 AHK；脚本会自动运行一轮、确认、返回并退出，不需要按 `F9`，也不需要任何参数。
 
-完成标定后，可由 Codex 使用显式参数执行一轮：
+agent 启动 Q3 一轮：
 
 ```powershell
-& 'AutoHotkey64.exe' '.simulation\automation\Q3PracticeOneRound.ahk' --run
+& 'AutoHotkey64.exe' '.simulation\automation\Q3PracticeOneRound.ahk'
 ```
 
 Q4 使用同样命令，仅将脚本名替换为 `Q4PracticeOneRound.ahk`。
-
-不带 `--run` 时，即使双击脚本也只注册快捷键，绝不自动开始测试。
 
 任何时刻按 `Esc` 或 `F10` 停止 AHK，并终止该脚本启动的 MATLAB 批处理进程。出现找不到窗口、MATLAB 异常、像素超时等情况时，脚本停止且不再继续点击。
 
