@@ -1,0 +1,42 @@
+% Q4 单轮演练/离线入口。AHK 已先点击问题4演练按钮。
+offlineSet = 0;                 % 0=2026本机演练，1=离线仿真
+projectRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
+addpath(fullfile(projectRoot,"src","matlab"));
+addpath(fullfile(projectRoot,"simulation","automation","support"));
+addpath(fullfile(projectRoot,"simulation","offline"));
+
+seed = 20260911;
+sourceCount = 12;
+if offlineSet == 0
+    robotId = resolveJammersRobotId("");
+    [result,runDirectory] = runOfficialPracticeMatlab(4,robotId,"");
+    mode = "online";
+else
+    result = problem4MixedDirection("","",seed,sourceCount);
+    runDirectory = "";
+    mode = "offline";
+end
+appendCsv(result,mode,runDirectory,projectRoot,4);
+
+function file = appendCsv(result,mode,runDirectory,projectRoot,question)
+folder = fullfile(projectRoot,"simulation","automation","csv");
+if ~isfolder(folder), mkdir(folder); end
+file = fullfile(folder,"problem"+question+".csv");
+robot = result.Robot;
+if result.ClearedCount > 0, averageTime = robot.VirtualTime/result.ClearedCount; else, averageTime = nan; end
+recentAverage = averageTime;
+if isfile(file)
+    old = readtable(file,TextType="string");
+    if height(old)>0 && ismember("avg_time_per_source_s",string(old.Properties.VariableNames))
+        values = old.avg_time_per_source_s(max(1,height(old)-28):height(old));
+        recentAverage = mean([values;averageTime],"omitnan");
+    end
+end
+row = table(string(datetime("now",Format="yyyy-MM-dd HH:mm:ss.SSS")),averageTime,recentAverage,string(mode), ...
+    result.Seed,result.SourceCount,result.ClearedCount,result.ClearRate,result.CompletionCertified,result.UnresolvedCount, ...
+    result.SafeContainmentPassed,robot.VirtualTime,robot.Distance,robot.MeasureCount,robot.ClearCount,robot.FailedClearCount, ...
+    string(runDirectory),VariableNames=["run_time","avg_time_per_source_s","recent30_avg_time_per_source_s","mode", ...
+    "seed","source_count","cleared_count","clear_rate","completion_certified","unresolved_count", ...
+    "safe_containment_passed","virtual_time_s","distance_m","measure_count","clear_count","failed_clear_count","run_directory"]);
+if isfile(file), writetable(row,file,WriteMode="append",WriteVariableNames=false); else, writetable(row,file); end
+end

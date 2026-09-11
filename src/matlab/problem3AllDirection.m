@@ -1,4 +1,4 @@
-function result = problem3AllDirection(figureFile,resultFile,seed,sourceCount,simulator)
+function result = problem3AllDirection(figureFile,resultFile,seed,sourceCount,simulator,cfgOverride)
 %PROBLEM3ALLDIRECTION Certified Q3 strategy; simulator is injected separately.
 if nargin<1, figureFile=""; end
 if nargin<2, resultFile=""; end
@@ -7,19 +7,30 @@ if nargin<4, sourceCount=12; end
 cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
     CellSide=100,ClearRadius=19.9,Beta=.8,Gain=120,Movable=true, ...
     RouteMode="multistart",RouteDiscount=1,OpticalRadius=80, ...
-    OpticalAttempts=2,ShareSine=.12,Speed=5);
+    OpticalAttempts=2,ShareSine=.12,ProjectedClear=true,AnchorRadius=1300, ...
+    Speed=5,MaxSourceCount=16);
+if nargin>=6 && ~isempty(cfgOverride)
+    names=fieldnames(cfgOverride);
+    for k=1:numel(names), cfg.(names{k})=cfgOverride.(names{k}); end
+end
 [cells,anchors]=coverageGeometry(cfg);
 if nargin<5||isempty(simulator), simulator=problem3OfflineSimulator(seed,sourceCount,cfg); end
 blank=struct(Status="UNKNOWN",PositivePoints=zeros(0,2),Bearings=zeros(0,1), ...
     NoSignalPoints=zeros(0,2),SafePolygon=zeros(0,2),MecCenter=[nan nan], ...
     MecRadius=inf,MecHistory=zeros(0,1),ObservationCount=0, ...
-    OpticalAttempts=0,OpticalReferenceRadius=inf,ContractionCount=0);
+    OpticalAttempts=0,FailedOpticalAttemptCount=0, ...
+    OpticalReferenceRadius=inf,ContractionCount=0);
 states=repmat(blank,20,1); missing=true(size(cells,1),1); unvisited=2:7;
 searchPoints=zeros(0,2); moves=struct('Anchor',{},'Original',{},'Point',{},'Margin',{});
 contractions=struct('Channel',{},'Before',{},'After',{},'Bound',{},'Query',{});
 [states,missing]=scanStation(states,simulator,anchors(1,:),missing,cells,cfg);
 searchPoints(end+1,:)=anchors(1,:);
+maxSourceCountReached=false;
 while true
+    if sum([states.Status]=="CLEARED")>=cfg.MaxSourceCount
+        maxSourceCountReached=true;
+        break
+    end
     needSearch=any(missing)&&any([states.Status]=="UNKNOWN")&&~isempty(unvisited);
     targets=find([states.Status]=="FOUND");
     if ~needSearch&&isempty(targets), break; end
@@ -43,12 +54,22 @@ while true
         break
     end
 end
+completionCertified=maxSourceCountReached||~any(missing)|| ...
+    ~any([states.Status]=="UNKNOWN");
 for ch=find([states.Status]=="UNKNOWN"), states(ch).Status="ABSENT"; end
 for ch=find([states.Status]=="FOUND")
     [states(ch),new]=localize(states(ch),simulator,ch,cfg);
     contractions=[contractions,new]; %#ok<AGROW>
 end
 cleared=sum([states.Status]=="CLEARED"); robot=simulator.Robot;
+if cleared>=cfg.MaxSourceCount, maxSourceCountReached=true; completionCertified=true; end
+if maxSourceCountReached
+    completionReason="source_count_upper_bound";
+elseif ~any(missing)
+    completionReason="coverage_certificate";
+else
+    completionReason="all_channels_resolved";
+end
 [reportedCount,clearRate,safePassed]=truthMetrics(simulator,states,sourceCount,cleared);
 coverageWorst=max(min(distanceMatrix(cells,searchPoints),[],2))+cfg.CellSide/sqrt(2);
 result=struct(Seed=seed,SourceCount=reportedCount,ClearedCount=cleared,ClearRate=clearRate, ...
@@ -58,10 +79,12 @@ result=struct(Seed=seed,SourceCount=reportedCount,ClearedCount=cleared,ClearRate
     SourceRadius=simulator.SourceRadius,SourceExists=simulator.SourceExists, ...
     States=states,Robot=robot,SafeContainmentPassed=safePassed, ...
     UnresolvedCount=sum([states.Status]=="UNRESOLVED"), ...
-    CompletionCertified=~any(missing)||~any([states.Status]=="UNKNOWN"), ...
+    CompletionCertified=completionCertified,MaxSourceCountReached=maxSourceCountReached, ...
+    CompletionReason=completionReason, ...
     CoverageCellCount=size(cells,1),RemainingCoverageCells=sum(missing), ...
     MovedStations=moves,ContractionCertificates=contractions, ...
-    OpticalTrialCount=sum([states.OpticalAttempts]));
+    OpticalTrialCount=sum([states.OpticalAttempts]), ...
+    FailedOpticalAttemptCount=sum([states.FailedOpticalAttemptCount]));
 if strlength(resultFile)>0, writeResult(result,resultFile); end
 if strlength(figureFile)>0, drawResult(result,figureFile,cfg,cells); end
 end
@@ -77,7 +100,7 @@ for i=0:35
         cells(end+1,:)=q; %#ok<AGROW>
     end
 end
-rho=900*sqrt(3); a=(0:60:300).'; anchors=[0 0;rho*cosd(a),rho*sind(a)];
+rho=cfg.AnchorRadius; a=(0:60:300).'; anchors=[0 0;rho*cosd(a),rho*sind(a)];
 assert(all(min(distanceMatrix(cells,anchors),[],2)+s/sqrt(2)<1000), ...
     "Q3 fallback layout lacks a coverage certificate");
 end
@@ -171,13 +194,18 @@ trace=struct('Channel',{},'Before',{},'After',{},'Bound',{},'Query',{});
 while state.Status=="FOUND"
     r=state.MecRadius; c=state.MecCenter;
     if r<=cfg.ClearRadius
-        if simulator.clear(c,ch,cfg), state.Status="CLEARED"; else, state.Status="UNRESOLVED"; end
+        q=c;
+        if cfg.ProjectedClear
+            q=certifiedClearPoint(simulator.Robot.Position,state.SafePolygon,c,r,cfg.ClearRadius);
+        end
+        if simulator.clear(q,ch,cfg), state.Status="CLEARED"; else, state.Status="UNRESOLVED"; end
         break
     end
     if r<=cfg.OpticalRadius && state.OpticalAttempts<cfg.OpticalAttempts ...
             && (state.OpticalAttempts==0||r<=.55*state.OpticalReferenceRadius)
         state.OpticalAttempts=state.OpticalAttempts+1; state.OpticalReferenceRadius=r;
         if simulator.clear(c,ch,cfg), state.Status="CLEARED"; break; end
+        state.FailedOpticalAttemptCount=state.FailedOpticalAttemptCount+1;
     end
     slack=min((2*cfg.Beta*cosd(cfg.BearingError)-1)*r,999-r)-1e-6;
     if slack<0, state.Status="UNRESOLVED"; break; end
@@ -235,6 +263,34 @@ end
 function P=diskPolygon(c,r,step)
 a=(0:step:360-step).'; P=c+r/cosd(step/2)*[cosd(a),sind(a)];
 end
+
+function q=certifiedClearPoint(current,P,center,radius,limit)
+% Nearest point that clears every location in the feasible polygon.
+if radius>limit+1e-8, error("Q3 clear region exceeds radius"); end
+safe=@(x) max(vecnorm(P-x,2,2))<=limit+1e-8;
+if safe(current), q=current; return; end
+points=center; r=limit-1e-6;
+for i=1:size(P,1)
+    v=P(i,:); d=norm(current-v);
+    if d>1e-12
+        x=v+r*(current-v)/d;
+        if safe(x), points(end+1,:)=x; end %#ok<AGROW>
+    end
+end
+for i=1:size(P,1)-1
+    for j=i+1:size(P,1)
+        a=P(i,:); b=P(j,:); d=norm(b-a);
+        if d<=1e-10||d>2*r, continue; end
+        mid=(a+b)/2; h=sqrt(max(0,r^2-d^2/4)); u=[-(b(2)-a(2)),b(1)-a(1)]/d;
+        for sign=[-1,1]
+            x=mid+sign*h*u;
+            if safe(x), points(end+1,:)=x; end %#ok<AGROW>
+        end
+    end
+end
+[~,i]=min(vecnorm(points-current,2,2)); q=points(i,:);
+if ~safe(q), error("Q3 projected clear point is unsafe"); end
+end
 function out=clip(P,n,b)
 out=zeros(0,2); m=size(P,1); if m==0, return; end
 for i=1:m
@@ -263,13 +319,15 @@ T=table(r.Seed,r.SourceCount,r.ClearedCount,r.ClearRate,r.CoverageWorstDistance,
     r.SearchRouteLength,r.Robot.Distance,r.Robot.VirtualTime,r.Robot.MeasureCount, ...
     r.Robot.OpportunisticCount,r.Robot.LocalizationCount,r.Robot.ClearCount, ...
     r.Robot.FailedClearCount,r.SafeContainmentPassed,r.UnresolvedCount, ...
-    r.CompletionCertified,r.RemainingCoverageCells,r.OpticalTrialCount, ...
+    r.CompletionCertified,r.MaxSourceCountReached,r.CompletionReason, ...
+    r.RemainingCoverageCells,r.OpticalTrialCount,r.FailedOpticalAttemptCount, ...
     VariableNames=["seed","source_count","cleared_count","clear_rate", ...
     "worst_coverage_distance_m","base_route_length_m","total_distance_m", ...
     "virtual_time_s","measure_count","opportunistic_measure_count", ...
     "localization_measure_count","clear_count","failed_clear_count", ...
     "safe_containment_passed","unresolved_count","completion_certified", ...
-    "remaining_cells","optical_trials"]); writetable(T,file);
+    "max_source_count_reached","completion_reason","remaining_cells", ...
+    "optical_trials","failed_optical_attempts"]); writetable(T,file);
 end
 
 function drawResult(r,file,cfg,cells)

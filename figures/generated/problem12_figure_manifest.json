@@ -2,6 +2,10 @@
   "scheme": "Journal Calm / 期刊克制",
   "knowledge_base": "E:\\CodeX工作空间\\数学建模大赛2026【正式比赛大工作区】\\2026-Luna自动化工作区【模板文件】\\L0 基础性文件\\科研绘图知识库【Python】",
   "figure_count": 9,
+  "q1_counterexample_observation_count": 5,
+  "q1_counterexample_diameter_m": 38.042260651806,
+  "q1_counterexample_maximum_circle_excess_m": 6.241423011497,
+  "q1_counterexample_circle_covers": false,
   "q2_candidate_count": 90,
   "q2_shortlist_count": 10,
   "q2_final_point_local_m": [
@@ -33,11 +37,11 @@
     },
     {
       "figure_id": "q1_03_diameter_circle_counterexample",
-      "title": "定位区域直径圆的覆盖条件及非普遍性",
+      "title": "五次实际观测构成的非三角形直径圆反例",
       "png": "figures\\generated\\q1_03_diameter_circle_counterexample.png",
       "pdf": "figures\\generated\\q1_03_diameter_circle_counterexample.pdf",
-      "png_sha256": "5d05f2074479243ba2119d322cf54c635e20c19e3d57249a7a010233039da40f",
-      "png_bytes": 335662
+      "png_sha256": "9d0aec319566541f118f7c7ed7290303db815d13c744a4142a7a0c6fc5b20bf2",
+      "png_bytes": 404134
     },
     {
       "figure_id": "q1_A_geometry_edge_cases",

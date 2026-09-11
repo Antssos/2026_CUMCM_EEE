@@ -7,14 +7,28 @@ classdef problem3OfflineSimulator < handle
         SourceRadius
         SourceExists
         Robot
+        SimulationOptions
+    end
+
+    properties (Access=private)
+        BearingNoiseStream
+        ChannelBearingBias
     end
 
     methods
-        function obj = problem3OfflineSimulator(seed, sourceCount, cfg)
-            rng(seed, "twister");
-            channels = randperm(20, sourceCount);
-            radial = cfg.TargetRadius * sqrt(rand(sourceCount, 1));
-            angle = 360 * rand(sourceCount, 1);
+        function obj = problem3OfflineSimulator(seed, sourceCount, cfg, options)
+            if nargin<4, options=struct(); end
+            obj.SimulationOptions=offlineSimulationOptions(seed,options);
+            channelStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,1);
+            radialStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,2);
+            angleStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,3);
+            radiusStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,4);
+            obj.BearingNoiseStream=offlineRandomStream(obj.SimulationOptions.NoiseSeed,1);
+            biasStream=offlineRandomStream(obj.SimulationOptions.NoiseSeed,2);
+            obj.ChannelBearingBias=cfg.BearingError*(2*rand(biasStream,20,1)-1);
+            channels = randperm(channelStream,20,sourceCount);
+            radial = cfg.TargetRadius * sqrt(rand(radialStream,sourceCount,1));
+            angle = 360 * rand(angleStream,sourceCount,1);
 
             obj.SourcePosition = nan(20, 2);
             obj.SourceRadius = nan(20, 1);
@@ -22,7 +36,7 @@ classdef problem3OfflineSimulator < handle
             obj.SourcePosition(channels, :) = ...
                 [radial.*cosd(angle), radial.*sind(angle)];
             obj.SourceRadius(channels) = cfg.ReceiveMin + ...
-                (cfg.ReceiveMax-cfg.ReceiveMin) * rand(sourceCount, 1);
+                (cfg.ReceiveMax-cfg.ReceiveMin) * rand(radiusStream,sourceCount,1);
             obj.SourceExists(channels) = true;
             obj.Robot = struct(Position=[0,0], Channel=1, VirtualTime=0, ...
                 Distance=0, MeasureCount=0, ClearCount=0, FailedClearCount=0, ...
@@ -44,8 +58,10 @@ classdef problem3OfflineSimulator < handle
             else
                 exact = atan2d(obj.SourcePosition(channel,2)-point(2), ...
                     obj.SourcePosition(channel,1)-point(1));
-                response = struct(Type="direction", Bearing=mod( ...
-                    exact+obj.fixedBearingError(point,channel), 360));
+                bearing=offlineBearingObservation(exact,point,channel,cfg, ...
+                    obj.SimulationOptions,obj.Robot.MeasureCount, ...
+                    obj.BearingNoiseStream,obj.ChannelBearingBias);
+                response = struct(Type="direction", Bearing=bearing);
             end
         end
 
@@ -74,10 +90,5 @@ classdef problem3OfflineSimulator < handle
             end
         end
 
-        function errorDeg = fixedBearingError(~, point, channel)
-            value = sin(point(1)*0.0129898 + point(2)*0.078233 + ...
-                channel*3.117) * 43758.5453;
-            errorDeg = 2*(value-floor(value))-1;
-        end
     end
 end
