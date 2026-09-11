@@ -10,7 +10,7 @@ import subprocess
 import time
 
 
-INTERVAL_SECONDS = 22
+INTERVAL_SECONDS = 15.5
 RUN_COUNT = 10
 
 
