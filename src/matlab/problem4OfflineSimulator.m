@@ -2,6 +2,7 @@ classdef problem4OfflineSimulator < handle
     %PROBLEM4OFFLINESIMULATOR 问题4混合源离线环境与接口响应模拟。
 
     properties
+        HasGroundTruth = true
         SourcePosition
         SourceRadius
         SourceExists

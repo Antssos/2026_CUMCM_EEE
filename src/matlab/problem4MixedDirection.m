@@ -1,4 +1,4 @@
-function result = problem4MixedDirection(figureFile, resultFile, seed, sourceCount, scenario)
+function result = problem4MixedDirection(figureFile, resultFile, seed, sourceCount, scenario, simulator)
 %PROBLEM4MIXEDDIRECTION 问题4混合源的离线端到端演练。
 
 if nargin < 1, figureFile = ""; end
@@ -19,10 +19,12 @@ guaranteeRoute = nearestRoute(remainingGrid, quickPoints(end,:));
 searchPoints = [quickPoints; guaranteeRoute];
 searchRouteLength = sum(vecnorm(diff(searchPoints),2,2));
 
-if isempty(scenario)
-    simulator = problem4OfflineSimulator(seed, sourceCount, cfg);
-else
-    simulator = problem4OfflineSimulator(seed, sourceCount, cfg, scenario);
+if nargin < 6 || isempty(simulator)
+    if isempty(scenario)
+        simulator = problem4OfflineSimulator(seed, sourceCount, cfg);
+    else
+        simulator = problem4OfflineSimulator(seed, sourceCount, cfg, scenario);
+    end
 end
 
 blank = struct(Status="UNKNOWN", PositivePoints=zeros(0,2), ...
@@ -73,21 +75,32 @@ while ~isempty(pending)
     pending = find([states.Status] == "FOUND");
 end
 
-safeContains = true(20,1);
-for channel = find(simulator.SourceExists).'
-    if ~isempty(states(channel).SafePolygon)
-        source = simulator.SourcePosition(channel,:);
-        safeContains(channel) = inpolygon(source(1),source(2), ...
-            states(channel).SafePolygon(:,1),states(channel).SafePolygon(:,2));
+cleared = sum([states.Status] == "CLEARED");
+if simulator.HasGroundTruth
+    safeContains = true(20,1);
+    for channel = find(simulator.SourceExists).'
+        if ~isempty(states(channel).SafePolygon)
+            source = simulator.SourcePosition(channel,:);
+            safeContains(channel) = inpolygon(source(1),source(2), ...
+                states(channel).SafePolygon(:,1),states(channel).SafePolygon(:,2));
+        end
     end
+    reportedSourceCount = sourceCount;
+    directionalCount = sum(simulator.SourceDirectional & simulator.SourceExists);
+    clearRate = cleared/sourceCount;
+    safeContainmentPassed = all(safeContains(simulator.SourceExists));
+else
+    reportedSourceCount = nan;
+    directionalCount = nan;
+    clearRate = nan;
+    safeContainmentPassed = nan;
 end
 
 robot = simulator.Robot;
-cleared = sum([states.Status] == "CLEARED");
-directionalCount = sum(simulator.SourceDirectional & simulator.SourceExists);
-result = struct(Seed=seed, SourceCount=sourceCount, ...
+result = struct(Seed=seed, SourceCount=reportedSourceCount, ...
     DirectionalCount=directionalCount, ClearedCount=cleared, ...
-    ClearRate=cleared/sourceCount, QuickRouteLength=quickLength, ...
+    ClearRate=clearRate, GroundTruthAvailable=simulator.HasGroundTruth, ...
+    QuickRouteLength=quickLength, ...
     GuaranteeGridPointCount=size(guaranteePoints,1), ...
     GuaranteeCoverageRadius=guaranteeCoverage, ...
     SearchRouteLength=searchRouteLength, QuickPoints=quickPoints, ...
@@ -97,11 +110,11 @@ result = struct(Seed=seed, SourceCount=sourceCount, ...
     SourceExists=simulator.SourceExists, ...
     SourceDirectional=simulator.SourceDirectional, ...
     SourceDirection=simulator.SourceDirection, States=states, Robot=robot, ...
-    SafeContainmentPassed=all(safeContains(simulator.SourceExists)), ...
+    SafeContainmentPassed=safeContainmentPassed, ...
     UnresolvedCount=sum([states.Status] == "UNRESOLVED"));
 
 if strlength(resultFile) > 0
-    output = table(seed, sourceCount, directionalCount, cleared, ...
+    output = table(seed, reportedSourceCount, directionalCount, cleared, ...
         result.ClearRate, size(guaranteePoints,1), guaranteeCoverage, ...
         searchRouteLength, robot.Distance, robot.VirtualTime, ...
         robot.MeasureCount, robot.OpportunisticCount, ...
