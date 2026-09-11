@@ -35,6 +35,10 @@ classdef problem12EnhancementTest < matlab.unittest.TestCase
             testCase.verifyLessThanOrEqual( ...
                 result.geometricMecBounds(1),result.geometricMecBounds(2));
             testCase.verifyGreaterThan(result.geometricMecBounds(1),0);
+            testCase.verifyTrue(result.angleOptimization.accepted);
+            testCase.verifyTrue(result.errorOptimization.accepted);
+            testCase.verifyTrue(ismember(result.angleExitflag,[1,4,5]));
+            testCase.verifyTrue(ismember(result.errorExitflag,[1,4,5]));
         end
 
         function mecCandidateIsFeasibleAndBeatsBaseline(testCase)
@@ -43,6 +47,24 @@ classdef problem12EnhancementTest < matlab.unittest.TestCase
             testCase.verifyLessThanOrEqual(result.geometricMetrics.maxConstraint,1e-7);
             testCase.verifyLessThan(result.geometricMecBounds(2), ...
                 result.referenceMecBounds(3,2));
+        end
+
+        function mecBoundsRejectsPointInsideFirstPrior(testCase)
+            testCase.verifyError(@() localizationMecBounds([10,0],1,5), ...
+                "localizationMecBounds:SecondPointTooClose");
+        end
+
+        function mecBoundsRejectsPointAtFiveMetreClearanceBoundary(testCase)
+            testCase.verifyError(@() localizationMecBounds([0,0],1,5), ...
+                "localizationMecBounds:SecondPointTooClose");
+        end
+
+        function mecBoundsAcceptsSeparatedSecondPoint(testCase)
+            bounds = localizationMecBounds([823.476,574.452],1,5);
+
+            testCase.verifySize(bounds,[1,2]);
+            testCase.verifyLessThanOrEqual(bounds(1),bounds(2));
+            testCase.verifyGreaterThan(bounds(1),0);
         end
     end
 end

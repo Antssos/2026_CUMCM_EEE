@@ -9,6 +9,7 @@
       └─ minimumEnclosingCircle2D
 
 题 2：problem2SecondPoint
+      ├─ problem2FirstPriorClearance
       └─ localizationMecBounds
           └─ minimumEnclosingCircle2D
 
@@ -34,8 +35,9 @@ runQ3 / runQ4
 | --- | --- | --- |
 | `problem1Localization.m` | 题 1：把每次示向及其误差转为两个半平面，求公共可行多边形，并报告其直径圆和最小包围圆（MEC）。 | 输入检测点 `n×2`、方位 `n×1`、误差；输出 `vertices`、`diameter`、`mecCenter`、`mecRadius` 等结构体字段。 |
 | `minimumEnclosingCircle2D.m` | 通用二维 MEC 求解器。枚举由 1、2、3 个点支撑的候选圆，保留覆盖全部输入点的最小圆。 | 输入有限的 `n×2` 点集；输出圆心、半径、支撑点下标。 |
-| `localizationMecBounds.m` | 题 2 的连续方位离散复核。对第二观测点的可能方位进行扫描，以内、外包先验多边形构造 MEC 半径下界/上界。 | 输入一个或多个第二点；每行输出 `[lowerBound, upperBound]`。 |
-| `problem2SecondPoint.m` | 题 2：先以最坏交会角和近似最小极大定位尺度分别优化，再用 `localizationMecBounds` 对短名单做几何复核。可选导出 CSV 表和 PNG 图。 | 返回四类候选点、评价指标、MEC 界及优化器状态。 |
+| `problem2FirstPriorClearance.m` | 题 2 的标准局部几何校验。精确计算第二检测点到首次先验扇环的最短距离。 | 返回到 (5\le r\le1500,\ |\phi|\le\varepsilon) 先验区域的距离及 5 m 严格分离阈值。 |
+| `localizationMecBounds.m` | 题 2 的连续方位离散复核。对第二观测点的可能方位进行扫描，以内、外包先验多边形构造 MEC 半径下界/上界。 | 输入一个或多个、且距首次先验区域严格大于 5 m 的第二点；每行输出 `[lowerBound, upperBound]`。非法点会报错。 |
+| `problem2SecondPoint.m` | 题 2：先以最坏交会角和近似最小极大定位尺度分别优化，再用 `localizationMecBounds` 对短名单做几何复核。可选导出 CSV 表和 PNG 图。 | 返回四类候选点、评价指标、MEC 界及优化器状态；仅接受 `fminimax` 的成功退出状态和满足全部约束的点。 |
 | `problem3OfflineSimulator.m` | 题 3 全向源的可复现实验环境，实现 `measure`、`clear` 和机器人运动/时间统计。 | 由随机种子生成源位置和接收半径；`HasGroundTruth=true`。 |
 | `problem3AllDirection.m` | 题 3 端到端策略：六边形搜索点覆盖、20 个频道扫描、机会补测、基于安全域 MEC 的自适应定位和清除。 | 可选图、结果表、种子、源数、模拟器；返回策略状态和机器人统计。 |
 | `problem4OfflineSimulator.m` | 题 4 混合源离线环境；在题 3 规则上增加定向源的半平面接收约束，也支持注入固定场景。 | 提供位置、接收半径、是否定向、方向等真值。 |

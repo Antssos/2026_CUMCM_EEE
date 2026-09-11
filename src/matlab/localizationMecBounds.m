@@ -1,11 +1,23 @@
 function bounds = localizationMecBounds(secondPoints, errorDeg, angleStepDeg)
 %LOCALIZATIONMECBOUNDS 连续第二示向度下最坏MEC半径的内外包界。
 %   BOUNDS(:,1:2) 分别为下界和上界；每行对应一个第二检测点。
+%   第二检测点必须与首次先验区域 F1 保持严格大于 5 m 的距离，
+%   否则第二次观测可能只返回“过近”状态而非示向度，本函数会报错。
 
 arguments
     secondPoints (:,2) double {mustBeFinite}
     errorDeg (1,1) double {mustBePositive,mustBeLessThan(errorDeg,90)} = 1
     angleStepDeg (1,1) double {mustBePositive,mustBeLessThanOrEqual(angleStepDeg,5)} = 0.05
+end
+
+[clearance, minimumSeparation, separationTolerance] = ...
+    problem2FirstPriorClearance(secondPoints,errorDeg);
+invalidRows = find(clearance <= minimumSeparation + separationTolerance);
+if ~isempty(invalidRows)
+    error("localizationMecBounds:SecondPointTooClose", ...
+        "第二检测点第 %d 行到首次先验区域的最短距离为 %.9g m，" + ...
+        "必须严格大于 %.9g m。", invalidRows(1), clearance(invalidRows(1)), ...
+        minimumSeparation);
 end
 
 [outerPrior, innerPrior] = priorPolygons(1500,errorDeg,32);

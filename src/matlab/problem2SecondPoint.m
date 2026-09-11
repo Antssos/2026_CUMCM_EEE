@@ -23,19 +23,28 @@ activeR = [5; 5; 1000; 1000];
 activePhi = deg2rad([-epsDeg; epsDeg; -epsDeg; epsDeg]);
 centers = activeR .* [cos(activePhi), sin(activePhi)];
 radii = 1000 * ones(4, 1);
-nonlcon = @(s) activeConstraints(s, centers, radii);
+lowerBounds = [-1000; 0];
+upperBounds = [1800; 1200];
+nonlcon = @(s) activeConstraints(s, centers, radii, epsDeg);
+constraintTolerance = 1e-8;
 
 options = optimoptions("fminimax", "Display", "off", ...
     "MaxIterations", 500, "MaxFunctionEvaluations", 2e5, ...
-    "ConstraintTolerance", 1e-8, "OptimalityTolerance", 1e-8);
+    "ConstraintTolerance", constraintTolerance, "OptimalityTolerance", 1e-8);
 
-[anglePoint, ~, ~, angleExitflag, angleOutput] = fminimax( ...
+[anglePoint, angleFval, angleMaxFval, angleExitflag, angleOutput] = fminimax( ...
     @(s) -intersectionAngle(s, sourceGrid), [671; 746], ...
-    [], [], [], [], [-1000; 0], [1800; 1200], nonlcon, options);
+    [], [], [], [], lowerBounds, upperBounds, nonlcon, options);
+angleOptimization = validateMinimaxResult("最大最坏交会角", ...
+    anglePoint,angleFval,angleMaxFval,angleExitflag,angleOutput, ...
+    lowerBounds,upperBounds,nonlcon,constraintTolerance);
 
-[optimalPoint, ~, ~, errorExitflag, errorOutput] = fminimax( ...
+[optimalPoint, errorFval, errorMaxFval, errorExitflag, errorOutput] = fminimax( ...
     @(s) localizationScale(s, sourceGrid, epsDeg), [823.5; 574.5], ...
-    [], [], [], [], [-1000; 0], [1800; 1200], nonlcon, options);
+    [], [], [], [], lowerBounds, upperBounds, nonlcon, options);
+errorOptimization = validateMinimaxResult("近似 minimax 定位尺度", ...
+    optimalPoint,errorFval,errorMaxFval,errorExitflag,errorOutput, ...
+    lowerBounds,upperBounds,nonlcon,constraintTolerance);
 
 baselinePoint = [750; 600];
 angleMetrics = candidateMetrics(anglePoint, validationGrid, epsDeg, centers, radii);
@@ -49,9 +58,13 @@ candidates = unique([optimalPoint.' + [dx(:), dy(:)]; ...
 feasible = candidates(:,2) >= 0;
 for k = 1:size(candidates,1)
     feasible(k) = feasible(k) && max(activeConstraints( ...
-        candidates(k,:).', centers, radii)) <= 1e-7;
+        candidates(k,:).', centers, radii, epsDeg)) <= 1e-7;
 end
 candidates = candidates(feasible,:);
+if isempty(candidates)
+    error("problem2SecondPoint:NoFeasibleCandidates", ...
+        "优化结果周围没有同时满足接收保证和 5 m 分离要求的候选第二检测点。");
+end
 
 coarseBounds = localizationMecBounds(candidates,epsDeg,0.25);
 coarseUpper = coarseBounds(:,2);
@@ -83,6 +96,8 @@ result.angleExitflag = angleExitflag;
 result.errorExitflag = errorExitflag;
 result.angleIterations = angleOutput.iterations;
 result.errorIterations = errorOutput.iterations;
+result.angleOptimization = angleOptimization;
+result.errorOptimization = errorOptimization;
 
 if strlength(resultFile) > 0
     names = ["最大最坏交会角"; "近似minimax"; "工程基准"; "MEC复评"];
@@ -117,8 +132,12 @@ G = [rr(:).*cos(pp(:)), rr(:).*sin(pp(:))];
 end
 
 
-function [c, ceq] = activeConstraints(s, centers, radii)
-c = hypot(s(1)-centers(:,1), s(2)-centers(:,2)) - radii;
+function [c, ceq] = activeConstraints(s, centers, radii, errorDeg)
+s = s(:);
+circleConstraints = hypot(s(1)-centers(:,1), s(2)-centers(:,2)) - radii;
+[clearance, minimumSeparation, separationTolerance] = ...
+    problem2FirstPriorClearance(s.',errorDeg);
+c = [circleConstraints; minimumSeparation + separationTolerance - clearance];
 ceq = [];
 end
 
@@ -149,7 +168,42 @@ end
 function metrics = candidateMetrics(s, G, epsDeg, centers, radii)
 metrics.minAngle = min(intersectionAngle(s, G));
 metrics.worstError = max(localizationScale(s, G, epsDeg));
-metrics.maxConstraint = max(activeConstraints(s, centers, radii));
+metrics.maxConstraint = max(activeConstraints(s, centers, radii, epsDeg));
+end
+
+
+function certificate = validateMinimaxResult(label, point, fval, maxfval, ...
+    exitflag, output, lowerBounds, upperBounds, nonlcon, constraintTolerance)
+acceptedExitflags = [1, 4, 5];
+point = point(:);
+finitePoint = numel(point) == numel(lowerBounds) && all(isfinite(point));
+finiteObjective = ~isempty(fval) && all(isfinite(fval(:))) && ...
+    isscalar(maxfval) && isfinite(maxfval);
+
+if finitePoint
+    nonlinearConstraintViolation = max([0; nonlcon(point)]);
+    boundViolation = max([0; lowerBounds-point; point-upperBounds]);
+else
+    nonlinearConstraintViolation = Inf;
+    boundViolation = Inf;
+end
+
+certificate.exitflag = exitflag;
+certificate.accepted = ismember(exitflag,acceptedExitflags) && finitePoint && ...
+    finiteObjective && nonlinearConstraintViolation <= constraintTolerance && ...
+    boundViolation <= constraintTolerance;
+certificate.maxObjective = maxfval;
+certificate.nonlinearConstraintViolation = nonlinearConstraintViolation;
+certificate.boundViolation = boundViolation;
+certificate.iterations = output.iterations;
+certificate.functionCount = output.funcCount;
+
+if ~certificate.accepted
+    error("problem2SecondPoint:OptimizationFailed", ...
+        "%s 优化未产生可接受结果：exitflag=%d，最大非线性约束违反=%.3g，" + ...
+        "边界违反=%.3g。", label, exitflag, nonlinearConstraintViolation, ...
+        boundViolation);
+end
 end
 
 
@@ -171,6 +225,10 @@ for k = 1:4
     constraintSurface = max(constraintSurface, ...
         hypot(X-centers(k,1), Y-centers(k,2))-radii(k));
 end
+[clearance, minimumSeparation, separationTolerance] = ...
+    problem2FirstPriorClearance([X(:),Y(:)],epsDeg);
+separationSurface = reshape(minimumSeparation + separationTolerance - clearance,size(X));
+constraintSurface = max(constraintSurface,separationSurface);
 hRegion = imagesc(ax1, x, y, ones(size(constraintSurface)));
 hRegion.AlphaData = 0.35 * (constraintSurface <= 0);
 ax1.YDir = "normal";
@@ -220,7 +278,7 @@ y2 = linspace(0, 900, 95);
 Z = nan(size(X2));
 for q = 1:numel(X2)
     s = [X2(q); Y2(q)];
-    if max(activeConstraints(s, centers, radii)) <= 0
+    if max(activeConstraints(s, centers, radii, epsDeg)) <= 0
         Z(q) = max(localizationScale(s, sourceGrid, epsDeg));
     end
 end
