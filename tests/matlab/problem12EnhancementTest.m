@@ -8,7 +8,7 @@ classdef problem12EnhancementTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function problem1ReturnsMecCertificate(testCase)
+        function problem1ReturnsDiameterCircleCoverage(testCase)
             points = [-600,0; 900,-400; 0,1000];
             target = [300,400];
             bearings = atan2d(target(2)-points(:,2),target(1)-points(:,1));
@@ -16,11 +16,13 @@ classdef problem12EnhancementTest < matlab.unittest.TestCase
             result = problem1Localization(points,bearings,1);
 
             testCase.verifyEqual(result.status,"bounded");
-            testCase.verifyLessThanOrEqual(result.mecRadius,result.diameter/sqrt(3)+1e-9);
-            testCase.verifyGreaterThanOrEqual(result.mecRadius,result.diameter/2-1e-9);
+            testCase.verifyEqual(result.circleRadius,result.diameter/2,AbsTol=1e-12);
+            testCase.verifyTrue(result.diameterCircleCovers);
+            testCase.verifyGreaterThanOrEqual(result.maximumCircleExcess,0);
+            testCase.verifyFalse(isfield(result,"mecRadius"));
         end
 
-        function sharedMecHandlesThreePointSupport(testCase)
+        function problem2MecSolverHandlesThreePointSupport(testCase)
             triangle = [0,0; 1,0; 0.5,sqrt(3)/2];
 
             [~,radius,support] = minimumEnclosingCircle2D(triangle);

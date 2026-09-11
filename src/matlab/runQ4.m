@@ -1,10 +1,27 @@
-function [result, runDirectory] = runQ4(robotId, outputRoot)
-%RUNQ4 运行问题4官方演练并导出脱敏的非加密日志。
-%   RUNQ4() 从环境变量 JAMMERS_ROBOT_ID 读取队号；若未设置，则在
-%   MATLAB 命令行临时询问。此入口只连接 127.0.0.1:2026，不提供正式
-%   测试模式。
+function [result,runDirectory]=runQ4(offlineSet,robotId,outputRoot,seed,sourceCount)
+%RUNQ4 Q4统一入口：0接本机2026模拟器，1运行独立离线环境。
+defaultOfflineSet=0; % 只需修改这一行：0=线上演练，1=离线仿真
 
-if nargin < 1, robotId = ""; end
-if nargin < 2, outputRoot = ""; end
-[result, runDirectory] = runOfficialPracticeMatlab(4, robotId, outputRoot);
+if nargin<1||isempty(offlineSet), offlineSet=defaultOfflineSet; end
+legacyCall=ischar(offlineSet)||isstring(offlineSet);
+if legacyCall % 兼容旧调用 runQ4(robotId,outputRoot)
+    oldRobotId=string(offlineSet); oldOutput="";
+    if nargin>=2, oldOutput=string(robotId); end
+    offlineSet=0; robotId=oldRobotId; outputRoot=oldOutput;
+else
+    if nargin<2||isempty(robotId), robotId=""; end
+    if nargin<3||isempty(outputRoot), outputRoot=""; end
+end
+if nargin<4||isempty(seed), seed=20260911; end
+if nargin<5||isempty(sourceCount), sourceCount=12; end
+if ~isscalar(offlineSet)||~ismember(offlineSet,[0,1])
+    error("runQ4:InvalidOfflineSet","offlineSet 只能取 0 或 1。");
+end
+
+if offlineSet==0
+    [result,runDirectory]=runOfficialPracticeMatlab(4,robotId,outputRoot);
+else
+    result=problem4MixedDirection("","",seed,sourceCount);
+    runDirectory="";
+end
 end

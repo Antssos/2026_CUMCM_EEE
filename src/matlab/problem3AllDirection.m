@@ -1,441 +1,271 @@
-function result = problem3AllDirection(figureFile, resultFile, seed, sourceCount, simulator)
-%PROBLEM3ALLDIRECTION 问题3全向源的离线端到端演练。
-
-if nargin < 1, figureFile = ""; end
-if nargin < 2, resultFile = ""; end
-if nargin < 3, seed = 20260911; end
-if nargin < 4, sourceCount = 12; end
-
-rng(seed, "twister");
-cfg = struct(TargetRadius=1800, RingRadius=1150, ReceiveMin=1000, ...
-    ReceiveMax=1500, BearingError=1, ClearThreshold=19.5, Speed=5);
-[searchPoints, routeOrder, routeLength] = exactSearchRoute(cfg.RingRadius);
-coverageWorst = validateCoverage(searchPoints, cfg.TargetRadius);
-if nargin < 5 || isempty(simulator)
-    simulator = problem3OfflineSimulator(seed, sourceCount, cfg);
-end
-
-blank = struct(Status="UNKNOWN", PositivePoints=zeros(0,2), Bearings=zeros(0,1), ...
-    NoSignalPoints=zeros(0,2), SafePolygon=zeros(0,2), MecCenter=[nan,nan], ...
-    MecRadius=inf, MecHistory=zeros(0,1), ObservationCount=0);
-states = repmat(blank, 20, 1);
-
-for q = 1:size(searchPoints, 1)
-    point = searchPoints(q, :);
-    for channel = 1:20
-        if states(channel).Status ~= "UNKNOWN"
-            continue
-        end
-        response = simulator.measure(point, channel, cfg);
-        states(channel) = applyMeasurement(states(channel), point, response);
-        if response.Type == "direction"
-            states(channel) = updateGeometry(states(channel), cfg);
-        elseif response.Type == "near" && simulator.clear(point, channel, cfg)
-            states(channel).Status = "CLEARED";
-        end
-    end
-
-    for channel = 1:20
-        if states(channel).Status ~= "FOUND" || ...
-                any(vecnorm(states(channel).PositivePoints-point, 2, 2) < 1e-8)
-            continue
-        end
-        if usefulCrossing(states(channel), point) < 35
-            continue
-        end
-        response = simulator.measure(point, channel, cfg);
-        states(channel) = applyMeasurement(states(channel), point, response);
-        simulator.Robot.OpportunisticCount = simulator.Robot.OpportunisticCount + 1;
-        if response.Type == "direction"
-            states(channel) = updateGeometry(states(channel), cfg);
-        elseif response.Type == "near" && simulator.clear(point, channel, cfg)
-            states(channel).Status = "CLEARED";
-        end
-    end
-end
-
-for channel = 1:20
-    if states(channel).Status == "UNKNOWN"
-        states(channel).Status = "ABSENT";
-    end
-end
-
-pending = find([states.Status] == "FOUND");
-while ~isempty(pending)
-    centers = vertcat(states(pending).MecCenter);
-    [~, nearest] = min(vecnorm(centers-simulator.Robot.Position, 2, 2));
-    channel = pending(nearest);
-    attempts = 0;
-    while states(channel).Status == "FOUND" && attempts < 8
-        attempts = attempts + 1;
-        if states(channel).MecRadius <= cfg.ClearThreshold
-            if simulator.clear(states(channel).MecCenter, channel, cfg)
-                states(channel).Status = "CLEARED";
+function result = problem3AllDirection(figureFile,resultFile,seed,sourceCount,simulator)
+%PROBLEM3ALLDIRECTION Certified Q3 strategy; simulator is injected separately.
+if nargin<1, figureFile=""; end
+if nargin<2, resultFile=""; end
+if nargin<3, seed=20260911; end
+if nargin<4, sourceCount=12; end
+cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
+    CellSide=100,ClearRadius=19.9,Beta=.8,OpticalRadius=80, ...
+    OpticalAttempts=2,ShareSine=.12,Speed=5);
+[cells,anchors]=coverageGeometry(cfg);
+if nargin<5||isempty(simulator), simulator=problem3OfflineSimulator(seed,sourceCount,cfg); end
+blank=struct(Status="UNKNOWN",PositivePoints=zeros(0,2),Bearings=zeros(0,1), ...
+    NoSignalPoints=zeros(0,2),SafePolygon=zeros(0,2),MecCenter=[nan nan], ...
+    MecRadius=inf,MecHistory=zeros(0,1),ObservationCount=0, ...
+    OpticalAttempts=0,OpticalReferenceRadius=inf,ContractionCount=0);
+states=repmat(blank,20,1); missing=true(size(cells,1),1); unvisited=2:7;
+searchPoints=zeros(0,2); moves=struct('Anchor',{},'Original',{},'Point',{},'Margin',{});
+contractions=struct('Channel',{},'Before',{},'After',{},'Bound',{},'Query',{});
+[states,missing]=scanStation(states,simulator,anchors(1,:),missing,cells,cfg);
+searchPoints(end+1,:)=anchors(1,:);
+while any(missing)&&any([states.Status]=="UNKNOWN")&&~isempty(unvisited)
+    targets=find([states.Status]=="FOUND");
+    if ~isempty(targets)
+        [targetDistance,j]=min(vecnorm(vertcat(states(targets).MecCenter)-simulator.Robot.Position,2,2));
+        anchorDistance=min(vecnorm(anchors(unvisited,:)-simulator.Robot.Position,2,2));
+        if targetDistance<anchorDistance
+            ch=targets(j); [states(ch),new]=localize(states(ch),simulator,ch,cfg);
+            contractions=[contractions,new]; %#ok<AGROW>
+            p=simulator.Robot.Position;
+            gain=sum(missing&distanceMatrix(cells,p)<=1000-cfg.CellSide/sqrt(2)-1e-5);
+            if gain>=120
+                [states,missing]=scanStation(states,simulator,p,missing,cells,cfg);
+                searchPoints(end+1,:)=p;
             end
-            break
-        end
-        nextPoint = selectNextObservation(states(channel), searchPoints, cfg);
-        response = simulator.measure(nextPoint, channel, cfg);
-        states(channel) = applyMeasurement(states(channel), nextPoint, response);
-        simulator.Robot.LocalizationCount = simulator.Robot.LocalizationCount + 1;
-        if response.Type == "direction"
-            states(channel) = updateGeometry(states(channel), cfg);
-        elseif response.Type == "near" && simulator.clear(nextPoint, channel, cfg)
-            states(channel).Status = "CLEARED";
+            continue
         end
     end
-    if states(channel).Status == "FOUND"
-        states(channel).Status = "UNRESOLVED";
-    end
-    pending = find([states.Status] == "FOUND");
+    [k,q,certificate,unvisited]=nextStation(unvisited,anchors,cells,missing, ...
+        simulator.Robot.Position,states,cfg);
+    if isempty(k), continue; end
+    [states,missing]=scanStation(states,simulator,q,missing,cells,cfg);
+    searchPoints(end+1,:)=q;
+    if ~isempty(certificate), moves(end+1)=certificate; end %#ok<AGROW>
+end
+for ch=find([states.Status]=="UNKNOWN"), states(ch).Status="ABSENT"; end
+for ch=find([states.Status]=="FOUND")
+    [states(ch),new]=localize(states(ch),simulator,ch,cfg);
+    contractions=[contractions,new]; %#ok<AGROW>
+end
+cleared=sum([states.Status]=="CLEARED"); robot=simulator.Robot;
+[reportedCount,clearRate,safePassed]=truthMetrics(simulator,states,sourceCount,cleared);
+coverageWorst=max(min(distanceMatrix(cells,searchPoints),[],2))+cfg.CellSide/sqrt(2);
+result=struct(Seed=seed,SourceCount=reportedCount,ClearedCount=cleared,ClearRate=clearRate, ...
+    GroundTruthAvailable=simulator.HasGroundTruth,CoverageWorstDistance=coverageWorst, ...
+    SearchRouteLength=pathLength(searchPoints),SearchRouteOrder=(1:size(searchPoints,1)).', ...
+    SearchPoints=searchPoints,SourcePosition=simulator.SourcePosition, ...
+    SourceRadius=simulator.SourceRadius,SourceExists=simulator.SourceExists, ...
+    States=states,Robot=robot,SafeContainmentPassed=safePassed, ...
+    UnresolvedCount=sum([states.Status]=="UNRESOLVED"), ...
+    CompletionCertified=~any(missing)||~any([states.Status]=="UNKNOWN"), ...
+    CoverageCellCount=size(cells,1),RemainingCoverageCells=sum(missing), ...
+    MovedStations=moves,ContractionCertificates=contractions, ...
+    OpticalTrialCount=sum([states.OpticalAttempts]));
+if strlength(resultFile)>0, writeResult(result,resultFile); end
+if strlength(figureFile)>0, drawResult(result,figureFile,cfg,cells); end
 end
 
-cleared = sum([states.Status] == "CLEARED");
-if simulator.HasGroundTruth
-    safeContains = true(20, 1);
-    for channel = find(simulator.SourceExists).'
-        polygon = states(channel).SafePolygon;
-        safeContains(channel) = ~isempty(polygon) && inpolygon( ...
-            simulator.SourcePosition(channel,1), simulator.SourcePosition(channel,2), ...
-            polygon(:,1), polygon(:,2));
+function [cells,anchors]=coverageGeometry(cfg)
+s=cfg.CellSide; cells=zeros(0,2);
+for i=0:35
+    for j=0:35
+        lo=[-1800+i*s,-1800+j*s]; hi=lo+s;
+        d=max([lo;zeros(1,2);-hi],[],1);
+        if dot(d,d)>cfg.TargetRadius^2, continue; end
+        q=(lo+hi)/2; r=norm(q); if r>cfg.TargetRadius, q=q*cfg.TargetRadius/r; end
+        cells(end+1,:)=q; %#ok<AGROW>
     end
-    reportedSourceCount = sourceCount;
-    clearRate = cleared/sourceCount;
-    safeContainmentPassed = all(safeContains(simulator.SourceExists));
+end
+rho=900*sqrt(3); a=(0:60:300).'; anchors=[0 0;rho*cosd(a),rho*sind(a)];
+assert(all(min(distanceMatrix(cells,anchors),[],2)+s/sqrt(2)<1000), ...
+    "Q3 fallback layout lacks a coverage certificate");
+end
+
+function [states,missing]=scanStation(states,simulator,p,missing,cells,cfg)
+for ch=find([states.Status]=="UNKNOWN"), [states(ch),~]=measure(states(ch),simulator,p,ch,cfg); end
+missing(distanceMatrix(cells,p)<=1000-cfg.CellSide/sqrt(2)-1e-5)=false;
+for ch=find([states.Status]=="FOUND")
+    st=states(ch);
+    if st.MecRadius<=cfg.ClearRadius||any(vecnorm(st.PositivePoints-p,2,2)<80), continue; end
+    a=st.MecCenter-st.PositivePoints(end,:); b=st.MecCenter-p;
+    sine=abs(a(1)*b(2)-a(2)*b(1))/max(norm(a)*norm(b),eps);
+    if (sine>=cfg.ShareSine||norm(p-st.MecCenter)<st.MecRadius) ...
+            && max(vecnorm(st.SafePolygon-p,2,2))<cfg.ReceiveMax
+        simulator.Robot.OpportunisticCount=simulator.Robot.OpportunisticCount+1;
+        [states(ch),~]=measure(st,simulator,p,ch,cfg);
+    end
+end
+end
+
+function [k,q,cert,unvisited]=nextStation(unvisited,anchors,cells,missing,current,states,cfg)
+cert=[]; k=[]; q=[]; R=1000-cfg.CellSide/sqrt(2)-1e-5;
+while ~isempty(unvisited)
+    cover=false(numel(missing),numel(unvisited));
+    for j=1:numel(unvisited), cover(:,j)=missing&distanceMatrix(cells,anchors(unvisited(j),:))<=R; end
+    redundant=[];
+    for j=1:numel(unvisited)
+        if all(~missing|any(cover(:,setdiff(1:numel(unvisited),j)),2)), redundant=j; break; end
+    end
+    if isempty(redundant), break; end
+    unvisited(redundant)=[];
+end
+if isempty(unvisited), return; end
+[~,order]=sort(vecnorm(anchors(unvisited,:)-current,2,2));
+candidates=unvisited(order(1:min(2,end))); best=inf; targets=find([states.Status]=="FOUND");
+for candidate=candidates
+    others=setdiff(unvisited,candidate); essential=missing;
+    if ~isempty(others)
+        otherCover=false(size(missing));
+        for j=others, otherCover=otherCover|distanceMatrix(cells,anchors(j,:))<=R; end
+        essential=missing&~otherCover;
+    end
+    goals=current;
+    if ~isempty(targets)
+        [~,j]=min(vecnorm(vertcat(states(targets).MecCenter)-anchors(candidate,:),2,2));
+        target=states(targets(j)).MecCenter; goals=[goals;target;(current+target)/2]; %#ok<AGROW>
+    end
+    for g=1:size(goals,1)
+        point=projectSegment(anchors(candidate,:),goals(g,:),cells(essential,:),R);
+        score=norm(point-current)+routeLowerBound(point,anchors(setdiff(unvisited,candidate),:));
+        if score<best
+            margin=min([R-distanceMatrix(cells(essential,:),point);R]); best=score; k=candidate; q=point;
+            cert=struct(Anchor=k,Original=anchors(k,:),Point=q,Margin=margin);
+        end
+    end
+end
+unvisited(unvisited==k)=[];
+end
+
+function q=projectSegment(origin,goal,centers,R)
+v=goal-origin; aa=dot(v,v); t=1;
+if aa<eps||isempty(centers), q=goal; return; end
+for z=centers.'
+    d=origin-z.'; b=dot(d,v); slack=R^2-dot(d,d);
+    t=min(t,max(0,(-b+sqrt(max(0,b^2+aa*slack)))/aa));
+end
+q=origin+max(0,t-1e-9)*v;
+end
+
+function value=routeLowerBound(start,points)
+value=0; p=start;
+while ~isempty(points)
+    [d,j]=min(vecnorm(points-p,2,2)); value=value+d; p=points(j,:); points(j,:)=[];
+end
+end
+
+function [state,trace]=localize(state,simulator,ch,cfg)
+trace=struct('Channel',{},'Before',{},'After',{},'Bound',{},'Query',{});
+while state.Status=="FOUND"
+    r=state.MecRadius; c=state.MecCenter;
+    if r<=cfg.ClearRadius
+        if simulator.clear(c,ch,cfg), state.Status="CLEARED"; else, state.Status="UNRESOLVED"; end
+        break
+    end
+    if r<=cfg.OpticalRadius && state.OpticalAttempts<cfg.OpticalAttempts ...
+            && (state.OpticalAttempts==0||r<=.55*state.OpticalReferenceRadius)
+        state.OpticalAttempts=state.OpticalAttempts+1; state.OpticalReferenceRadius=r;
+        if simulator.clear(c,ch,cfg), state.Status="CLEARED"; break; end
+    end
+    slack=min((2*cfg.Beta*cosd(cfg.BearingError)-1)*r,999-r)-1e-6;
+    if slack<0, state.Status="UNRESOLVED"; break; end
+    d=norm(simulator.Robot.Position-c); q=c;
+    if d>eps, q=c+min(1,slack/d)*(simulator.Robot.Position-c); end
+    far=max(vecnorm(state.SafePolygon-q,2,2)); upper=(r+norm(q-c))/(2*cosd(cfg.BearingError));
+    if far>=1000||upper>cfg.Beta*r+1e-4, error("Q3 contraction certificate failed"); end
+    before=r; [state,type]=measure(state,simulator,q,ch,cfg);
+    simulator.Robot.LocalizationCount=simulator.Robot.LocalizationCount+1;
+    if type=="no_signal", error("Certified Q3 query unexpectedly missed"); end
+    if state.Status=="FOUND"
+        if state.MecRadius>upper+1e-3, error("Q3 measured contraction exceeded its bound"); end
+        state.ContractionCount=state.ContractionCount+1;
+        trace(end+1)=struct(Channel=ch,Before=before,After=state.MecRadius,Bound=upper,Query=q); %#ok<AGROW>
+    end
+    if state.ContractionCount>100, state.Status="UNRESOLVED"; end
+end
+end
+
+function [state,type]=measure(state,simulator,p,ch,cfg)
+reply=simulator.measure(p,ch,cfg); type=reply.Type;
+if type=="no_signal"
+    state.NoSignalPoints(end+1,:)=p;
+elseif type=="near"
+    state.Status="FOUND"; if simulator.clear(p,ch,cfg), state.Status="CLEARED"; end
 else
-    reportedSourceCount = nan;
-    clearRate = nan;
-    safeContainmentPassed = nan;
+    state.Status="FOUND"; state.PositivePoints(end+1,:)=p;
+    state.Bearings(end+1)=reply.Bearing; state.ObservationCount=state.ObservationCount+1;
 end
-robot = simulator.Robot;
-result = struct(Seed=seed, SourceCount=reportedSourceCount, ClearedCount=cleared, ...
-    ClearRate=clearRate, GroundTruthAvailable=simulator.HasGroundTruth, ...
-    CoverageWorstDistance=coverageWorst, ...
-    SearchRouteLength=routeLength, SearchRouteOrder=routeOrder, ...
-    SearchPoints=searchPoints, SourcePosition=simulator.SourcePosition, ...
-    SourceRadius=simulator.SourceRadius, SourceExists=simulator.SourceExists, ...
-    States=states, Robot=robot, ...
-    SafeContainmentPassed=safeContainmentPassed, ...
-    UnresolvedCount=sum([states.Status] == "UNRESOLVED"));
-
-if strlength(resultFile) > 0
-    output = table(seed, reportedSourceCount, cleared, result.ClearRate, coverageWorst, ...
-        routeLength, robot.Distance, robot.VirtualTime, robot.MeasureCount, ...
-        robot.OpportunisticCount, robot.LocalizationCount, robot.ClearCount, ...
-        robot.FailedClearCount, result.SafeContainmentPassed, result.UnresolvedCount, ...
-        VariableNames=["seed","source_count","cleared_count", ...
-        "clear_rate","worst_coverage_distance_m","base_route_length_m", ...
-        "total_distance_m","virtual_time_s","measure_count", ...
-        "opportunistic_measure_count","localization_measure_count", ...
-        "clear_count","failed_clear_count","safe_containment_passed", ...
-        "unresolved_count"]);
-    writetable(output, resultFile);
+if state.Status=="FOUND"&&~isempty(state.PositivePoints), state=refresh(state,cfg); end
 end
 
-if strlength(figureFile) > 0
-    drawResult(result, figureFile, cfg);
+function state=refresh(state,cfg)
+P=diskPolygon([0 0],cfg.TargetRadius,2.5);
+for i=1:size(state.PositivePoints,1)
+    p=state.PositivePoints(i,:); lo=deg2rad(state.Bearings(i)-cfg.BearingError); hi=deg2rad(state.Bearings(i)+cfg.BearingError);
+    P=clip(P,[sin(lo),-cos(lo)],[sin(lo),-cos(lo)]*p.');
+    P=clip(P,[-sin(hi),cos(hi)],[-sin(hi),cos(hi)]*p.');
+    P=intersectDisk(P,p,cfg.ReceiveMax,5);
 end
-end
-
-
-function [points, order, bestLength] = exactSearchRoute(rho)
-outer = rho * [cosd((0:60:300).'), sind((0:60:300).')];
-orders = perms(1:6);
-lengths = zeros(size(orders, 1), 1);
-for k = 1:size(orders, 1)
-    path = [0,0; outer(orders(k, :), :)];
-    lengths(k) = sum(vecnorm(diff(path), 2, 2));
-end
-[bestLength, index] = min(lengths);
-order = orders(index, :);
-points = [0,0; outer(order, :)];
-end
-
-
-function worst = validateCoverage(points, targetRadius)
-r = linspace(0, targetRadius, 241);
-theta = linspace(0, 360, 721);
-[rr, tt] = ndgrid(r, theta);
-grid = [rr(:).*cosd(tt(:)), rr(:).*sind(tt(:))];
-nearest = inf(size(grid, 1), 1);
-for k = 1:size(points, 1)
-    nearest = min(nearest, vecnorm(grid-points(k, :), 2, 2));
-end
-worst = max(nearest);
-end
-
-
-function state = applyMeasurement(state, point, response)
-if response.Type == "no_signal"
-    state.NoSignalPoints(end+1, :) = point;
-elseif response.Type == "near"
-    state.Status = "FOUND";
-else
-    state.Status = "FOUND";
-    state.PositivePoints(end+1, :) = point;
-    state.Bearings(end+1, 1) = response.Bearing;
-    state.ObservationCount = state.ObservationCount + 1;
-end
-end
-
-
-function state = updateGeometry(state, cfg)
-state.SafePolygon = safePolygon(state.PositivePoints, state.Bearings, cfg);
-[state.MecCenter, state.MecRadius] = minimumCircle(state.SafePolygon);
-state.MecHistory(end+1, 1) = state.MecRadius;
-end
-
-
-function polygon = safePolygon(points, bearings, cfg)
-limit = cfg.TargetRadius + cfg.ReceiveMax + cfg.RingRadius;
-polygon = [-limit,-limit; limit,-limit; limit,limit; -limit,limit];
-angles = (0:2.5:357.5).';
-normals = [cosd(angles), sind(angles)];
-for k = 1:size(normals, 1)
-    polygon = clipHalfplane(polygon, normals(k, :), cfg.TargetRadius);
-end
-for i = 1:size(points, 1)
-    low = deg2rad(bearings(i)-cfg.BearingError);
-    high = deg2rad(bearings(i)+cfg.BearingError);
-    polygon = clipHalfplane(polygon, [sin(low),-cos(low)], ...
-        [sin(low),-cos(low)]*points(i, :).');
-    polygon = clipHalfplane(polygon, [-sin(high),cos(high)], ...
-        [-sin(high),cos(high)]*points(i, :).');
-    for k = 1:3:size(normals, 1)
-        normal = normals(k, :);
-        polygon = clipHalfplane(polygon, normal, ...
-            cfg.ReceiveMax + normal*points(i, :).');
+for s=state.NoSignalPoints.'
+    for p=state.PositivePoints.'
+        n=s.'-p.'; P=clip(P,n,(dot(s,s)-dot(p,p))/2+1e-6*max(1,norm(n)));
     end
 end
+if isempty(P), error("Q3 feasible region became empty"); end
+state.SafePolygon=P; [state.MecCenter,state.MecRadius]=minimumEnclosingCircle2D(P);
+state.MecHistory(end+1)=state.MecRadius;
 end
 
-
-function output = clipHalfplane(polygon, normal, bound)
-output = zeros(0, 2);
-if isempty(polygon), return; end
-for i = 1:size(polygon, 1)
-    p = polygon(i, :);
-    q = polygon(mod(i, size(polygon, 1))+1, :);
-    pInside = normal*p.' <= bound + 1e-9;
-    qInside = normal*q.' <= bound + 1e-9;
-    if pInside && qInside
-        output(end+1, :) = q; %#ok<AGROW>
-    elseif pInside ~= qInside
-        t = (bound-normal*p.') / (normal*(q-p).');
-        crossPoint = p + t*(q-p);
-        output(end+1, :) = crossPoint; %#ok<AGROW>
-        if qInside
-            output(end+1, :) = q; %#ok<AGROW>
-        end
-    end
+function P=intersectDisk(P,c,r,step)
+a=(0:step:360-step).'; n=[cosd(a),sind(a)];
+for k=1:size(n,1), P=clip(P,n(k,:),dot(n(k,:),c)+r/cosd(step/2)); end
+end
+function P=diskPolygon(c,r,step)
+a=(0:step:360-step).'; P=c+r/cosd(step/2)*[cosd(a),sind(a)];
+end
+function out=clip(P,n,b)
+out=zeros(0,2); m=size(P,1); if m==0, return; end
+for i=1:m
+    p=P(i,:); q=P(mod(i,m)+1,:); ip=dot(n,p)<=b+1e-9; iq=dot(n,q)<=b+1e-9;
+    if ip~=iq, out(end+1,:)=p+(b-dot(n,p))/dot(n,q-p)*(q-p); end %#ok<AGROW>
+    if iq, out(end+1,:)=q; end %#ok<AGROW>
 end
 end
 
-
-function angle = usefulCrossing(state, point)
-if isempty(state.SafePolygon)
-    angle = 0;
-    return
+function [count,rate,passed]=truthMetrics(simulator,states,sourceCount,cleared)
+if ~simulator.HasGroundTruth, count=nan; rate=nan; passed=nan; return; end
+ok=true(20,1);
+for ch=find(simulator.SourceExists).'
+    P=states(ch).SafePolygon; g=simulator.SourcePosition(ch,:);
+    ok(ch)=states(ch).Status=="CLEARED"||(~isempty(P)&&inpolygon(g(1),g(2),P(:,1),P(:,2)));
 end
-estimate = mean(state.SafePolygon, 1);
-v1 = state.PositivePoints(1, :)-estimate;
-v2 = point-estimate;
-angle = atan2d(abs(v1(1)*v2(2)-v1(2)*v2(1)), abs(dot(v1,v2)));
+count=sourceCount; rate=cleared/sourceCount; passed=all(ok(simulator.SourceExists));
 end
-
-
-function point = selectNextObservation(state, searchPoints, cfg)
-safeSamples = boundarySamples(state.SafePolygon, 4, 60);
-tight = tightSamples(safeSamples, state.PositivePoints, state.NoSignalPoints, cfg);
-if isempty(tight), tight = safeSamples; end
-representatives = tight(round(linspace(1, size(tight,1), min(14,size(tight,1)))), :);
-
-firstPoint = state.PositivePoints(1, :);
-e = [cosd(state.Bearings(1)), sind(state.Bearings(1))];
-n = [-e(2), e(1)];
-along = [600,750,900,1050];
-side = [400,550,700,850];
-candidates = searchPoints(2:end, :);
-for a = along
-    for s = side
-        candidates(end+1, :) = firstPoint + a*e + s*n; %#ok<AGROW>
-        candidates(end+1, :) = firstPoint + a*e - s*n; %#ok<AGROW>
-    end
-end
-candidates = [candidates; state.MecCenter + 450*[cosd((0:45:315).'), ...
-    sind((0:45:315).')]];
-candidates = unique(round(candidates, 6), "rows");
-used = [state.PositivePoints; state.NoSignalPoints];
-unused = true(size(candidates, 1), 1);
-for i = 1:size(candidates, 1)
-    unused(i) = min(vecnorm(used-candidates(i,:), 2, 2)) > 1;
-end
-candidates = candidates(unused, :);
-
-guaranteed = false(size(candidates, 1), 1);
-approx = inf(size(candidates, 1), 1);
-for i = 1:size(candidates, 1)
-    d1 = vecnorm(safeSamples-firstPoint, 2, 2);
-    d2 = vecnorm(safeSamples-candidates(i, :), 2, 2);
-    guaranteed(i) = all(d2 <= max(cfg.ReceiveMin, d1) + 1e-6);
-    if guaranteed(i)
-        approx(i) = max(localizationScale(candidates(i, :), representatives, ...
-            firstPoint, cfg.BearingError));
-    end
-end
-candidates = candidates(guaranteed, :);
-approx = approx(guaranteed);
-if isempty(candidates)
-    point = firstPoint;
-    return
-end
-[~, order] = sort(approx);
-candidates = candidates(order(1:min(12,numel(order))), :);
-
-score = inf(size(candidates, 1), 1);
-for i = 1:size(candidates, 1)
-    worst = 0;
-    for k = 1:size(representatives, 1)
-        exactBearing = atan2d(representatives(k,2)-candidates(i,2), ...
-            representatives(k,1)-candidates(i,1));
-        for bearingShift = [-1,0,1]
-            polygon = safePolygon([state.PositivePoints; candidates(i,:)], ...
-                [state.Bearings; mod(exactBearing+bearingShift,360)], cfg);
-            [~, radius] = minimumCircle(polygon);
-            worst = max(worst, radius);
-        end
-    end
-    score(i) = worst;
-end
-[~, best] = min(score);
-point = candidates(best, :);
+function d=pathLength(P), d=sum(vecnorm(diff(P),2,2)); end
+function D=distanceMatrix(A,B)
+D=sqrt((A(:,1)-B(:,1).').^2+(A(:,2)-B(:,2).').^2);
 end
 
-
-function value = localizationScale(point, sources, firstPoint, errorDeg)
-v1 = firstPoint-sources;
-v2 = point-sources;
-r1 = vecnorm(v1, 2, 2);
-r2 = vecnorm(v2, 2, 2);
-crossValue = abs(v1(:,1).*v2(:,2)-v1(:,2).*v2(:,1));
-dotValue = sum(v1.*v2, 2);
-sinBeta = crossValue./(r1.*r2);
-cosBeta = dotValue./(r1.*r2);
-value = 2*tand(errorDeg)./sinBeta .* ...
-    sqrt(r1.^2+r2.^2+2*r1.*r2.*abs(cosBeta));
+function writeResult(r,file)
+T=table(r.Seed,r.SourceCount,r.ClearedCount,r.ClearRate,r.CoverageWorstDistance, ...
+    r.SearchRouteLength,r.Robot.Distance,r.Robot.VirtualTime,r.Robot.MeasureCount, ...
+    r.Robot.OpportunisticCount,r.Robot.LocalizationCount,r.Robot.ClearCount, ...
+    r.Robot.FailedClearCount,r.SafeContainmentPassed,r.UnresolvedCount, ...
+    r.CompletionCertified,r.RemainingCoverageCells,r.OpticalTrialCount, ...
+    VariableNames=["seed","source_count","cleared_count","clear_rate", ...
+    "worst_coverage_distance_m","base_route_length_m","total_distance_m", ...
+    "virtual_time_s","measure_count","opportunistic_measure_count", ...
+    "localization_measure_count","clear_count","failed_clear_count", ...
+    "safe_containment_passed","unresolved_count","completion_certified", ...
+    "remaining_cells","optical_trials"]); writetable(T,file);
 end
 
-
-function samples = boundarySamples(polygon, perEdge, limit)
-samples = zeros(0, 2);
-for i = 1:size(polygon, 1)
-    p = polygon(i, :);
-    q = polygon(mod(i,size(polygon,1))+1, :);
-    t = linspace(0, 1, perEdge+1).';
-    samples = [samples; p+t(1:end-1).*(q-p)]; %#ok<AGROW>
-end
-if size(samples, 1) > limit
-    samples = samples(round(linspace(1,size(samples,1),limit)), :);
-end
-end
-
-
-function tight = tightSamples(samples, positive, noSignal, cfg)
-lower = cfg.ReceiveMin * ones(size(samples, 1), 1);
-for i = 1:size(positive, 1)
-    lower = max(lower, vecnorm(samples-positive(i,:), 2, 2));
-end
-upper = cfg.ReceiveMax * ones(size(samples, 1), 1);
-for i = 1:size(noSignal, 1)
-    upper = min(upper, vecnorm(samples-noSignal(i,:), 2, 2));
-end
-tight = samples(lower < upper-1e-8, :);
-end
-
-
-function [center, radius] = minimumCircle(points)
-center = points(1, :);
-radius = 0;
-for i = 2:size(points, 1)
-    if norm(points(i,:)-center) <= radius+1e-9, continue; end
-    center = points(i,:);
-    radius = 0;
-    for j = 1:i-1
-        if norm(points(j,:)-center) <= radius+1e-9, continue; end
-        center = (points(i,:)+points(j,:))/2;
-        radius = norm(points(i,:)-center);
-        for k = 1:j-1
-            if norm(points(k,:)-center) <= radius+1e-9, continue; end
-            [center, radius] = circleThroughThree(points(i,:), points(j,:), points(k,:));
-        end
-    end
-end
-end
-
-
-function [center, radius] = circleThroughThree(a, b, c)
-M = 2*[b-a; c-a];
-if abs(det(M)) < 1e-12
-    pair = [a;b;c];
-    distances = squareformLocal(pair);
-    [~, index] = max(distances, [], "all");
-    [i,j] = ind2sub([3,3], index);
-    center = (pair(i,:)+pair(j,:))/2;
-else
-    center = (M\[dot(b,b)-dot(a,a);dot(c,c)-dot(a,a)]).';
-end
-radius = norm(a-center);
-end
-
-
-function distances = squareformLocal(points)
-distances = hypot(points(:,1)-points(:,1).', points(:,2)-points(:,2).');
-end
-
-
-function drawResult(result, fileName, cfg)
-fig = figure("Visible","off","Color","w","Position",[60,60,1650,580]);
-theme(fig,"light");
-layout = tiledlayout(fig,1,3,"TileSpacing","compact","Padding","compact");
-t = linspace(0,2*pi,500);
-
-ax1 = nexttile(layout);
-plot(cfg.TargetRadius*cos(t),cfg.TargetRadius*sin(t),"k-","LineWidth",1.8);
-hold on;
-for k = 1:size(result.SearchPoints,1)
-    plot(result.SearchPoints(k,1)+cfg.ReceiveMin*cos(t), ...
-        result.SearchPoints(k,2)+cfg.ReceiveMin*sin(t),"Color",[0.55,0.75,0.95]);
-end
-plot(result.SearchPoints(:,1),result.SearchPoints(:,2),"o-", ...
-    "Color",[0.05,0.35,0.70],"MarkerFaceColor","w","LineWidth",1.5);
-axis equal; grid on; xlim([-1900,1900]); ylim([-1900,1900]);
-title(sprintf("七点覆盖：最坏 %.2f m",result.CoverageWorstDistance));
-xlabel("x / m"); ylabel("y / m");
-
-ax2 = nexttile(layout);
-plot(cfg.TargetRadius*cos(t),cfg.TargetRadius*sin(t),"k-"); hold on;
-plot(result.Robot.Path(:,1),result.Robot.Path(:,2),"-","Color",[0.2,0.55,0.85]);
-positions = result.SourcePosition(result.SourceExists,:);
-plot(positions(:,1),positions(:,2),"p","MarkerSize",8, ...
-    "MarkerFaceColor",[0.85,0.2,0.15],"MarkerEdgeColor","w");
-axis equal; grid on; xlim([-1900,1900]); ylim([-1900,1900]);
-title(sprintf("离线演练：清除 %d/%d",result.ClearedCount,result.SourceCount));
-xlabel("x / m"); ylabel("y / m");
-
-ax3 = nexttile(layout);
-existing = find(result.SourceExists);
-counts = arrayfun(@(c) result.States(c).ObservationCount, existing);
-[~, index] = max(counts);
-channel = existing(index);
-history = result.States(channel).MecHistory;
-semilogy(1:numel(history),history,"o-","LineWidth",1.8, ...
-    "MarkerFaceColor",[0.15,0.55,0.25]); hold on;
-yline(20,"--r","20 m"); grid on;
-xlabel("有效示向次数"); ylabel("安全域 MEC 半径 / m");
-title(sprintf("频道 %d 的定位收敛",channel));
-
-set([ax1,ax2,ax3],"Color","w","XColor",[0.15,0.15,0.15], ...
-    "YColor",[0.15,0.15,0.15],"GridColor",[0.8,0.8,0.8]);
-exportgraphics(fig,fileName,"Resolution",220,"BackgroundColor","white");
-close(fig);
+function drawResult(r,file,cfg,cells)
+f=figure(Visible="off",Color="w",Position=[50 50 1350 520]); theme(f,"light"); tiledlayout(1,2);
+nexttile; t=linspace(0,2*pi,500); plot(cfg.TargetRadius*cos(t),cfg.TargetRadius*sin(t),'k-'); hold on
+scatter(cells(:,1),cells(:,2),5,[.85 .85 .85],'filled'); plot(r.SearchPoints(:,1),r.SearchPoints(:,2),'o-','LineWidth',1.2);
+axis equal; grid on; title(sprintf('Q3 certified coverage: %d stops',size(r.SearchPoints,1)));
+nexttile; plot(cfg.TargetRadius*cos(t),cfg.TargetRadius*sin(t),'k-'); hold on; plot(r.Robot.Path(:,1),r.Robot.Path(:,2),'-');
+if r.GroundTruthAvailable, plot(r.SourcePosition(r.SourceExists,1),r.SourcePosition(r.SourceExists,2),'r.','MarkerSize',16); end
+axis equal; grid on; title(sprintf('cleared %d/%g, virtual %.1f min',r.ClearedCount,r.SourceCount,r.Robot.VirtualTime/60));
+exportgraphics(f,file,Resolution=220,BackgroundColor='white'); close(f);
 end

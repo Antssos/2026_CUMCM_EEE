@@ -66,7 +66,6 @@ circleRadius = diameter / 2;
 vertexRadii = hypot(vertices(:, 1) - circleCenter(1), ...
     vertices(:, 2) - circleCenter(2));
 maximumCircleExcess = max(0, max(vertexRadii) - circleRadius);
-[mecCenter, mecRadius, mecSupportIndices] = minimumEnclosingCircle2D(vertices);
 
 result.status = "bounded";
 result.vertices = vertices;
@@ -76,11 +75,6 @@ result.circleCenter = circleCenter;
 result.circleRadius = circleRadius;
 result.diameterCircleCovers = maximumCircleExcess <= 1e-8 * max(1, diameter);
 result.maximumCircleExcess = maximumCircleExcess;
-result.mecCenter = mecCenter;
-result.mecRadius = mecRadius;
-result.mecSupportIndices = mecSupportIndices;
-result.mecSupportPoints = vertices(mecSupportIndices, :);
-result.mecRadiusExcess = mecRadius - circleRadius;
 end
 
 

@@ -6,7 +6,6 @@
 
 ```text
 题 1：problem1Localization
-      └─ minimumEnclosingCircle2D
 
 题 2：problem2SecondPoint
       ├─ problem2FirstPriorClearance
@@ -23,18 +22,17 @@
       └─ 内部：快速搜索、三角网格保证搜索、安全域/MEC 更新、兜底清除、绘图
 
 runQ3 / runQ4
-  └─ runOfficialPracticeMatlab
-      ├─ officialJammersClient
-      └─ problem3AllDirection / problem4MixedDirection
+  ├─ offlineSet=0：runOfficialPracticeMatlab → 127.0.0.1:2026
+  └─ offlineSet=1：problem3/4OfflineSimulator
 ```
 
-各 `problem*.m` 是可直接调用的顶层函数；同一文件中其余函数均为局部实现细节，不作为跨文件 API。题 3 与题 4 各自保留一套局部的多边形裁剪和最小包围圆实现，以便策略文件可以独立运行；题 1/2 则共用独立的 `minimumEnclosingCircle2D.m`。
+各 `problem*.m` 是可直接调用的顶层函数；同一文件中其余函数均为局部实现细节，不作为跨文件 API。题 1 只计算定位多边形、直径及直径圆覆盖性，不使用 MEC；题 2--4 使用独立的 `minimumEnclosingCircle2D.m` 计算各自定位安全域的最小包围圆。
 
 ## 文件说明
 
 | 文件 | 角色 | 主要输入与输出 |
 | --- | --- | --- |
-| `problem1Localization.m` | 题 1：把每次示向及其误差转为两个半平面，求公共可行多边形，并报告其直径圆和最小包围圆（MEC）。 | 输入检测点 `n×2`、方位 `n×1`、误差；输出 `vertices`、`diameter`、`mecCenter`、`mecRadius` 等结构体字段。 |
+| `problem1Localization.m` | 题 1：把每次示向及其误差转为两个半平面，求公共可行多边形，计算区域直径，并逐顶点判断直径圆能否覆盖该区域。 | 输入检测点 `n×2`、方位 `n×1`、误差；输出 `vertices`、`diameter`、`circleCenter`、`circleRadius`、`diameterCircleCovers` 等结构体字段。 |
 | `minimumEnclosingCircle2D.m` | 通用二维 MEC 求解器。枚举由 1、2、3 个点支撑的候选圆，保留覆盖全部输入点的最小圆。 | 输入有限的 `n×2` 点集；输出圆心、半径、支撑点下标。 |
 | `problem2FirstPriorClearance.m` | 题 2 的标准局部几何校验。精确计算第二检测点到首次先验扇环的最短距离。 | 返回到 (5\le r\le1500,\ |\phi|\le\varepsilon) 先验区域的距离及 5 m 严格分离阈值。 |
 | `localizationGeometryBounds.m` | 题 2 的统一鲁棒几何复核。把首次先验中的可能源方向连同未来第二次读数中心的 `±1°` 偏移映射为连续播报角区间，以内、外包先验多边形计算最坏直径和最坏 MEC 半径的下界/上界。 | 输入一个或多个、且距首次先验区域严格大于 5 m 的第二点；每行输出 `[直径下界, 直径上界, MEC下界, MEC上界]`，第二输出给出角度范围与网格证书。 |
@@ -46,14 +44,14 @@ runQ3 / runQ4
 | `problem4MixedDirection.m` | 题 4 端到端策略：先走短路径快速发现，再按三角网格保证覆盖；定位失败时在安全域上生成清除网格兜底。 | 可选图、结果表、种子、源数、场景、模拟器；返回搜索、清除和统计结果。 |
 | `officialJammersClient.m` | 本机官方练习 HTTP 客户端。将策略所需的 `measure`/`clear` 接口映射到 `/enter`、`/measure`、`/clear`、`/exit`。 | 仅允许 `http://127.0.0.1:<port>`；维护机器人状态和可脱敏的请求历史。 |
 | `runOfficialPracticeMatlab.m` | 在线练习总入口：建立客户端、执行题 3/4 策略、捕获异常并写出审计日志。 | 输出运行结果和本次日志目录。 |
-| `runQ3.m`、`runQ4.m` | 题 3、题 4 的轻量包装入口。 | 分别转调 `runOfficialPracticeMatlab(3,...)` 与 `(4,...)`。 |
+| `runQ3.m`、`runQ4.m` | 题 3、题 4 的统一入口。 | `offlineSet=0` 接本机 2026 官方演练接口；`offlineSet=1` 运行离线仿真。 |
 
 ## 核心数据流
 
 ### 题 1--2：由示向约束到定位误差
 
 1. 每条带误差的方位观测被转换为两条边界射线对应的半平面。
-2. 半平面相交得到目标位置的凸可行域；题 1 直接报告其顶点、直径和 MEC。
+2. 半平面相交得到目标位置的凸可行域；题 1 报告其顶点和直径，并逐顶点检查直径圆覆盖性。
 3. 题 2 在候选第二观测点上评估最坏交会角和近似误差；几何复评把 `真实源方向 + 未来读数偏移` 转换为所有可能第二次播报方位，分别计算定位区域直径和 MEC 半径的上下界。
 4. 有限候选集先按最坏直径上界筛成短名单，再按最坏 MEC 半径上界选择最终点；MEC近似并列时，以直径上界作为次级判据。
 
@@ -93,14 +91,16 @@ r3 = problem3AllDirection("figures/generated/q3.png", "results/generated/q3.csv"
 r4 = problem4MixedDirection("figures/generated/q4.png", "results/generated/q4.csv");
 ```
 
-官方练习运行：
+统一入口：
 
 ```matlab
-[result, logDir] = runQ3("team_id");
-[result, logDir] = runQ4("team_id");
+[result, logDir] = runQ3(0,"team_id"); % 线上：127.0.0.1:2026
+[result, logDir] = runQ4(0,"team_id");
+r3 = runQ3(1);                         % 离线：默认种子、12个源
+r4 = runQ4(1);
 ```
 
-`runQ3` / `runQ4` 也会读取环境变量 `JAMMERS_ROBOT_ID`；未提供时才在命令行询问。在线运行仅连接本机 `127.0.0.1:2026`，并在 `results/generated/plaintext_logs/q[3|4]-<timestamp>/` 写出：
+`runQ3()` / `runQ4()` 顶部的 `defaultOfflineSet=0` 是默认开关；改成 `1` 即默认离线。旧写法 `runQ3("team_id")`、`runQ4("team_id")` 仍按线上模式运行。线上也会读取环境变量 `JAMMERS_ROBOT_ID`，未提供时才在命令行询问，并在 `results/generated/plaintext_logs/q[3|4]-<timestamp>/` 写出：
 
 - `run.log`：MATLAB 控制台日志；
 - `events.jsonl`：逐次 HTTP 事件，机器人编号已脱敏；
