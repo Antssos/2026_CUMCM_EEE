@@ -20,8 +20,8 @@
       "title": "有界示向误差的半平面表示及多测点交会",
       "png": "figures\\generated\\q1_01_bearing_halfplanes.png",
       "pdf": "figures\\generated\\q1_01_bearing_halfplanes.pdf",
-      "png_sha256": "0a52a50d847c253b7b59c1ba3e296818599ab9ef98d6c8b231b9168ad4d32748",
-      "png_bytes": 441071
+      "png_sha256": "2a12488bc58b2e6ed4380dfa76001dcaa25280925b9f993665d1c49ded3dec38",
+      "png_bytes": 371973
     },
     {
       "figure_id": "q1_02_numeric_localization_inset",

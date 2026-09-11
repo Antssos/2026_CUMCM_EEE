@@ -17,6 +17,7 @@ import hashlib
 import json
 import math
 import sys
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,17 +82,28 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--knowledge-base", type=Path, default=DEFAULT_KNOWLEDGE_BASE)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "figures" / "generated")
     parser.add_argument("--q1-csv", type=Path, default=ROOT / "data" / "问题1_示例结果.csv")
+    parser.add_argument(
+        "--only",
+        choices=("q1_01_bearing_halfplanes",),
+        default=None,
+        help="仅生成指定图件；默认生成全部问题1/2图件",
+    )
     return parser.parse_args()
 
 
 def configure_style(knowledge_base: Path) -> None:
     template_root = knowledge_base / "seaborn_matplotlib_139"
-    if not template_root.exists():
-        raise FileNotFoundError(f"Plotting knowledge base not found: {knowledge_base}")
-    sys.path.insert(0, str(template_root))
-    from scientific_plot_templates.style import configure_theme  # type: ignore
+    if template_root.exists():
+        sys.path.insert(0, str(template_root))
+        from scientific_plot_templates.style import configure_theme  # type: ignore
 
-    configure_theme()
+        configure_theme()
+    else:
+        warnings.warn(
+            f"Plotting knowledge base not found: {knowledge_base}; using local Matplotlib style.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
     plt.rcParams.update(
         {
             "font.sans-serif": ["DengXian", "Microsoft YaHei", "SimHei", "Arial"],
@@ -277,15 +289,28 @@ def bearing_intersection(stations: np.ndarray, bearings: np.ndarray, error_deg: 
     return poly
 
 
-def draw_bearing(ax: plt.Axes, station: np.ndarray, bearing: float, length: float, error_deg: float, *, fill: bool = False, visual_error: float | None = None) -> None:
+def draw_bearing(
+    ax: plt.Axes,
+    station: np.ndarray,
+    bearing: float,
+    length: float,
+    error_deg: float,
+    *,
+    fill: bool = False,
+    visual_error: float | None = None,
+    line_color: str | None = None,
+    fill_color: str | None = None,
+) -> None:
     eps = error_deg if visual_error is None else visual_error
+    line_color = JC["primary"] if line_color is None else line_color
+    fill_color = JC["pale_blue"] if fill_color is None else fill_color
     if fill:
         wedge = Wedge(
             station,
             length,
             bearing - eps,
             bearing + eps,
-            facecolor=JC["pale_blue"],
+            facecolor=fill_color,
             edgecolor="none",
             alpha=0.45,
             zorder=1,
@@ -296,7 +321,7 @@ def draw_bearing(ax: plt.Axes, station: np.ndarray, bearing: float, length: floa
         ax.plot(
             [station[0], end[0]],
             [station[1], end[1]],
-            color=JC["primary"],
+            color=line_color,
             linestyle=linestyle,
             linewidth=width,
             alpha=0.95 if offset == 0 else 0.8,
@@ -306,42 +331,42 @@ def draw_bearing(ax: plt.Axes, station: np.ndarray, bearing: float, length: floa
 
 def q1_01_halfplanes_and_intersection(q1: dict, output_dir: Path) -> None:
     title = "有界示向误差的半平面表示及多测点交会"
-    fig, axes = plt.subplots(1, 2, figsize=(8.4, 4.25), constrained_layout=True)
+    fig, axes = plt.subplots(1, 2, figsize=(8.4, 4.55), constrained_layout=False)
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.98, bottom=0.16, wspace=0.04)
+    ink = "#111111"
+    shade = "#D9D9D9"
 
     ax = axes[0]
     station = np.array([0.0, 0.0])
     alpha = 24.0
-    draw_bearing(ax, station, alpha, 5.7, 1.0, fill=True, visual_error=8.0)
-    ax.scatter(*station, s=58, color=JC["text"], edgecolor="white", linewidth=0.8, zorder=5)
-    ax.text(-0.25, -0.42, r"$S_i$", fontsize=11)
-    arc = Arc(station, 2.35, 2.35, theta1=alpha - 8, theta2=alpha + 8, color=JC["warning"], lw=1.6)
+    draw_bearing(ax, station, alpha, 5.7, 1.0, fill=True, visual_error=8.0, line_color=ink, fill_color=shade)
+    ax.scatter(*station, s=58, color=ink, edgecolor="white", linewidth=0.8, zorder=5)
+    ax.text(-0.25, -0.42, r"$S_i$", fontsize=13)
+    arc = Arc(station, 2.35, 2.35, theta1=alpha - 8, theta2=alpha + 8, color=ink, lw=1.25)
     ax.add_patch(arc)
-    ax.text(1.02, 0.47, r"$2\varepsilon=2^\circ$", color=JC["warning"], fontsize=10)
-    ax.text(3.45, 2.05, r"$\alpha_i+\varepsilon$", color=JC["primary"], fontsize=9.5)
-    ax.text(3.95, 1.35, r"$\alpha_i$", color=JC["primary"], fontsize=9.5)
-    ax.text(4.25, 0.55, r"$\alpha_i-\varepsilon$", color=JC["primary"], fontsize=9.5)
+    ax.text(
+        0.72,
+        0.82,
+        r"$2\varepsilon$",
+        color=ink,
+        fontsize=12,
+        bbox=dict(facecolor="white", edgecolor="none", pad=0.3),
+    )
+    ax.text(3.45, 2.05, r"$\alpha_i+\varepsilon$", color=ink, fontsize=12)
+    ax.text(3.95, 1.35, r"$\alpha_i$", color=ink, fontsize=12)
+    ax.text(4.25, 0.55, r"$\alpha_i-\varepsilon$", color=ink, fontsize=12)
     ax.text(
         0.12,
         0.96,
         r"$W_i=\{P:\arg(P-S_i)\in[\alpha_i-\varepsilon,\alpha_i+\varepsilon]\}$",
         transform=ax.transAxes,
         va="top",
-        fontsize=9.5,
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor=JC["grid"]),
+        fontsize=12,
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor=ink, linewidth=0.7),
     )
-    ax.text(
-        0.04,
-        0.07,
-        "角宽为便于观察作视觉放大；计算采用实际 ±1°",
-        transform=ax.transAxes,
-        fontsize=8.3,
-        color=JC["secondary_text"],
-    )
-    ax.set_xlim(-0.7, 5.5)
-    ax.set_ylim(-1.1, 3.25)
-    ax.set_title("单次观测：一条有向误差扇形")
-    style_geometry_axes(ax, "局部 x", "局部 y")
-    panel_label(ax, "(a)")
+    ax.set_xlim(-1.0, 5.8)
+    ax.set_ylim(-1.35, 3.5)
+    ax.set_axis_off()
 
     ax = axes[1]
     target = np.array([0.45, 0.45])
@@ -351,27 +376,31 @@ def q1_01_halfplanes_and_intersection(q1: dict, output_dir: Path) -> None:
     bounds = (-3.4, 3.5, -1.8, 3.5)
     poly = bearing_intersection(stations, bearings, visual_eps, bounds)
     for idx, (station_i, bearing_i) in enumerate(zip(stations, bearings, strict=True), 1):
-        draw_bearing(ax, station_i, float(bearing_i), 7.4, 1.0, fill=True, visual_error=visual_eps)
-        ax.scatter(*station_i, s=50, color=JC["text"], edgecolor="white", linewidth=0.8, zorder=8)
-        ax.text(station_i[0] + 0.10, station_i[1] + 0.13, rf"$S_{idx}$", fontsize=9.5)
-    ax.add_patch(Polygon(poly, closed=True, facecolor=JC["comparison"], edgecolor=JC["comparison"], alpha=0.48, lw=2.0, zorder=7))
+        draw_bearing(ax, station_i, float(bearing_i), 7.4, 1.0, fill=True, visual_error=visual_eps, line_color=ink, fill_color=shade)
+        ax.scatter(*station_i, s=50, color=ink, edgecolor="white", linewidth=0.8, zorder=8)
+        station_offsets = [(-0.18, -0.34), (0.16, -0.28), (0.10, 0.16)]
+        dx, dy = station_offsets[idx - 1]
+        ax.text(station_i[0] + dx, station_i[1] + dy, rf"$S_{idx}$", fontsize=12)
+    ax.add_patch(Polygon(poly, closed=True, facecolor="white", edgecolor=ink, hatch="///", alpha=1.0, lw=1.55, zorder=7))
+    vertex_offsets = [(0.24, 0.10), (0.10, 0.28), (-0.38, 0.18), (-0.43, -0.03), (-0.27, -0.30), (0.24, -0.12)]
     for idx, vertex in enumerate(poly, 1):
-        ax.scatter(*vertex, s=24, color=JC["comparison"], edgecolor="white", linewidth=0.6, zorder=9)
-        ax.text(vertex[0] + 0.06, vertex[1] + 0.06, rf"$V_{idx}$", fontsize=8.5, color=JC["comparison"])
+        ax.scatter(*vertex, s=24, color=ink, edgecolor="white", linewidth=0.6, zorder=9)
+        dx, dy = vertex_offsets[idx - 1]
+        ax.text(vertex[0] + dx, vertex[1] + dy, rf"$V_{idx}$", fontsize=11, color=ink)
     ax.text(
         0.55,
         0.82,
         r"$F=\bigcap_i W_i=\{P:AP\leq b\}$",
         transform=ax.transAxes,
-        fontsize=11,
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor=JC["comparison"]),
+        fontsize=12.5,
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor=ink, linewidth=0.7),
     )
-    ax.text(0.04, 0.06, "角宽同样放大，仅用于解释半平面交", transform=ax.transAxes, fontsize=8.3, color=JC["secondary_text"])
-    ax.set_xlim(bounds[0], bounds[1])
-    ax.set_ylim(bounds[2], bounds[3])
-    ax.set_title("多次观测：公共交形成凸定位区域")
-    style_geometry_axes(ax, "x", "y")
-    panel_label(ax, "(b)")
+    ax.set_xlim(bounds[0] - 0.45, bounds[1] + 0.45)
+    ax.set_ylim(bounds[2] - 0.45, bounds[3] + 0.45)
+    ax.set_axis_off()
+
+    fig.text(0.25, 0.045, "(a) 单次观测", ha="center", va="center", fontsize=14)
+    fig.text(0.75, 0.045, "(b) 多次观测", ha="center", va="center", fontsize=14)
 
     save_figure(fig, output_dir, "q1_01_bearing_halfplanes", title)
 
@@ -1108,9 +1137,14 @@ def main() -> None:
     if not bool(q1["covers"]):
         raise AssertionError("Problem 1 reference case should be covered by its diameter circle")
 
-    q2 = evaluate_q2()
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
+    if args.only == "q1_01_bearing_halfplanes":
+        q1_01_halfplanes_and_intersection(q1, args.output_dir)
+        print(f"Generated {args.only} in {args.output_dir}")
+        return
+
+    q2 = evaluate_q2()
     q1_01_halfplanes_and_intersection(q1, args.output_dir)
     q1_02_numeric_localization(q1, args.output_dir)
     q1_03_diameter_circle_counterexample(q1, args.output_dir)
