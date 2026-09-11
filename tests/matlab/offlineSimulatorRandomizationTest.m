@@ -9,6 +9,8 @@ classdef offlineSimulatorRandomizationTest < matlab.unittest.TestCase
             root=fileparts(fileparts(fileparts(mfilename("fullpath"))));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
                 fullfile(root,"src","matlab")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
+                fullfile(root,"simulation","offline")));
         end
     end
 
