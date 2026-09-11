@@ -20,7 +20,7 @@ end
 
 sourceDirectory = fileparts(mfilename("fullpath"));
 if strlength(string(outputRoot)) == 0
-    projectRoot = fileparts(fileparts(sourceDirectory));
+    projectRoot = fileparts(fileparts(fileparts(fileparts(sourceDirectory))));
     outputRoot = fullfile(projectRoot, "results", "generated", ...
         "plaintext_logs");
 end
