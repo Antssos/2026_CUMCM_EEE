@@ -81,6 +81,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--knowledge-base", type=Path, default=DEFAULT_KNOWLEDGE_BASE)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "figures" / "generated")
     parser.add_argument("--q1-csv", type=Path, default=ROOT / "data" / "问题1_示例结果.csv")
+    parser.add_argument(
+        "--q1-counterexample-csv",
+        type=Path,
+        default=ROOT / "data" / "问题1_五次观测正五边形反例.csv",
+    )
     return parser.parse_args()
 
 
@@ -269,6 +274,37 @@ def load_q1_data(path: Path) -> dict[str, np.ndarray | float | bool]:
     }
 
 
+def load_q1_counterexample(path: Path) -> dict[str, np.ndarray | float | bool]:
+    """Load the five-observation, non-triangular counterexample."""
+    table = pd.read_csv(path)
+    sensor_rows = table.loc[table.record_type == "input_sensor"]
+
+    def points(record_type: str) -> np.ndarray:
+        return table.loc[table.record_type == record_type, ["x_m", "y_m"]].to_numpy(float)
+
+    def scalar(record_type: str) -> float:
+        return float(table.loc[table.record_type == record_type, "value"].iloc[0])
+
+    return {
+        "source": points("source")[0],
+        "sensors": sensor_rows[["x_m", "y_m"]].to_numpy(float),
+        "bearings": sensor_rows["value"].to_numpy(float),
+        "true_bearings": sensor_rows["true_bearing_deg"].to_numpy(float),
+        "errors": sensor_rows["error_deg"].to_numpy(float),
+        "distances": sensor_rows["distance_to_source_m"].to_numpy(float),
+        "vertices": points("polygon_vertex"),
+        "endpoints": points("diameter_endpoint"),
+        "circle_center": points("diameter_circle_center")[0],
+        "outside_vertices": points("outside_vertex"),
+        "reception_radius": scalar("reception_radius_m"),
+        "error_bound": scalar("error_bound_deg"),
+        "diameter": scalar("diameter_m"),
+        "radius": scalar("diameter_circle_radius_m"),
+        "covers": bool(round(scalar("diameter_circle_covers"))),
+        "maximum_excess": scalar("maximum_circle_excess_m"),
+    }
+
+
 def bearing_intersection(stations: np.ndarray, bearings: np.ndarray, error_deg: float, bounds: tuple[float, float, float, float]) -> np.ndarray:
     xmin, xmax, ymin, ymax = bounds
     poly = np.array([[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]], dtype=float)
@@ -443,54 +479,108 @@ def q1_02_numeric_localization(q1: dict, output_dir: Path) -> None:
     save_figure(fig, output_dir, "q1_02_numeric_localization_inset", title)
 
 
-def q1_03_diameter_circle_counterexample(q1: dict, output_dir: Path) -> None:
-    title = "定位区域直径圆的覆盖条件及非普遍性"
-    fig, axes = plt.subplots(1, 2, figsize=(8.4, 4.35), constrained_layout=True)
+def q1_03_diameter_circle_counterexample(counterexample: dict, output_dir: Path) -> None:
+    title = "五次实际观测构成的非三角形直径圆反例"
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.5), constrained_layout=True)
+
+    source = np.asarray(counterexample["source"])
+    sensors = np.asarray(counterexample["sensors"])
+    bearings = np.asarray(counterexample["bearings"])
+    vertices = np.asarray(counterexample["vertices"])
+    endpoints = np.asarray(counterexample["endpoints"])
+    center = np.asarray(counterexample["circle_center"])
+    outside_vertices = np.asarray(counterexample["outside_vertices"])
+    reception_radius = float(counterexample["reception_radius"])
+    radius = float(counterexample["radius"])
+    diameter = float(counterexample["diameter"])
+    maximum_excess = float(counterexample["maximum_excess"])
+
     ax = axes[0]
-    draw_q1_local_result(ax, q1, show_formula=False)
-    ax.set_title("具体四边形：可以覆盖")
-    ax.text(
-        0.04,
-        0.05,
-        r"$\max_i\|V_i-O_D\|_2\leq D/2$",
-        transform=ax.transAxes,
-        fontsize=11,
-        bbox=dict(boxstyle="round,pad=0.3", facecolor=JC["pale_green"], edgecolor=JC["success"]),
+    ax.add_patch(
+        Circle(
+            source,
+            reception_radius,
+            fill=False,
+            edgecolor=JC["success"],
+            linewidth=1.4,
+            linestyle=":",
+            alpha=0.85,
+            zorder=1,
+        )
     )
+    for idx, (station, bearing) in enumerate(zip(sensors, bearings, strict=True), 1):
+        draw_bearing(ax, station, float(bearing), 1260.0, 1.0, fill=False)
+        ax.plot(
+            [station[0], source[0]],
+            [station[1], source[1]],
+            color=JC["success"],
+            linewidth=0.85,
+            alpha=0.60,
+            zorder=1,
+        )
+        ax.scatter(*station, s=48, color=JC["text"], edgecolor="white", linewidth=0.7, zorder=8)
+        offset = 45 * station / np.linalg.norm(station)
+        ax.text(station[0] + offset[0], station[1] + offset[1], rf"$S_{idx}$", fontsize=9)
+    ax.scatter(*source, s=100, marker="*", color=JC["risk"], edgecolor="white", linewidth=0.8, zorder=10)
+    ax.text(source[0] + 45, source[1] + 45, r"$G=(0,0)$", color=JC["risk"], fontsize=9.5)
+    ax.add_patch(
+        Polygon(
+            np.array([[-55, -55], [55, -55], [55, 55], [-55, 55]]),
+            fill=False,
+            edgecolor=JC["warning"],
+            linewidth=1.5,
+            linestyle="--",
+            zorder=12,
+        )
+    )
+    ax.text(
+        0.03,
+        0.04,
+        r"$R=1200\ \mathrm{m}$；5 次误差均为 $+0.184026^\circ$",
+        transform=ax.transAxes,
+        fontsize=8.7,
+        bbox=dict(boxstyle="round,pad=0.28", facecolor="white", edgecolor=JC["grid"]),
+    )
+    ax.set_xlim(-1280, 1280)
+    ax.set_ylim(-1280, 1280)
+    ax.set_title("五个检测点、实测示向与接收距离")
+    style_geometry_axes(ax, "x / m", "y / m")
     panel_label(ax, "(a)")
 
     ax = axes[1]
-    a = np.array([-0.5, 0.0])
-    b = np.array([0.5, 0.0])
-    c = np.array([0.0, np.sqrt(3) / 2])
-    center = (a + b) / 2
-    triangle = np.vstack((a, b, c))
-    ax.add_patch(Polygon(triangle, closed=True, facecolor=JC["pale_red"], edgecolor=JC["comparison"], lw=2.1))
-    ax.add_patch(Circle(center, 0.5, fill=False, edgecolor=JC["primary"], linewidth=2.0))
-    ax.plot([a[0], b[0]], [a[1], b[1]], color=JC["primary"], lw=2.5)
-    ax.scatter(triangle[:, 0], triangle[:, 1], s=55, color=[JC["primary"], JC["primary"], JC["risk"]], edgecolor="white", linewidth=0.8, zorder=5)
-    ax.scatter(*center, marker="x", s=45, color=JC["primary"], linewidth=1.8, zorder=5)
-    ax.annotate("", xy=c, xytext=center, arrowprops=dict(arrowstyle="<->", color=JC["risk"], lw=1.7))
-    for label, point, offset in [("A", a, (-0.08, -0.12)), ("B", b, (0.03, -0.12)), ("C", c, (0.03, 0.03)), ("O", center, (0.03, -0.10))]:
-        ax.text(point[0] + offset[0], point[1] + offset[1], rf"${label}$", fontsize=10, color=JC["risk"] if label == "C" else JC["text"])
-    ax.text(-0.34, 0.49, r"$\|C-O\|=\frac{\sqrt{3}}{2}D$", color=JC["risk"], fontsize=10)
-    ax.text(-0.38, 0.40, r"$>D/2$", color=JC["risk"], fontsize=11, fontweight="bold")
-    ax.text(
-        0.50,
-        0.96,
-        "直径圆不一定覆盖定位区域",
-        transform=ax.transAxes,
-        ha="center",
-        va="top",
-        fontsize=10,
-        fontweight="bold",
-        color=JC["risk"],
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor=JC["risk"]),
+    ax.add_patch(
+        Polygon(vertices, closed=True, facecolor=JC["pale_red"], edgecolor=JC["comparison"], lw=2.2, zorder=2)
     )
-    ax.set_xlim(-0.72, 0.72)
-    ax.set_ylim(-0.18, 1.08)
-    ax.set_title("正三角形反例：不能覆盖")
-    style_geometry_axes(ax, "归一化 x", "归一化 y")
+    ax.add_patch(Circle(center, radius, fill=False, edgecolor=JC["primary"], linewidth=2.0, zorder=3))
+    ax.plot(endpoints[:, 0], endpoints[:, 1], color=JC["primary"], lw=2.6, zorder=4)
+    ax.scatter(vertices[:, 0], vertices[:, 1], s=42, color=JC["comparison"], edgecolor="white", linewidth=0.7, zorder=5)
+    ax.scatter(endpoints[:, 0], endpoints[:, 1], s=65, color=JC["primary"], edgecolor="white", linewidth=0.8, zorder=6)
+    ax.scatter(outside_vertices[:, 0], outside_vertices[:, 1], s=88, marker="X", color=JC["risk"], edgecolor="white", linewidth=0.8, zorder=7)
+    ax.scatter(*center, marker="+", s=80, color=JC["primary"], linewidth=2.0, zorder=7)
+    for idx, point in enumerate(vertices, 1):
+        ax.text(point[0] + 0.8, point[1] + 0.8, rf"$P_{idx}$", fontsize=8.7)
+    ax.text(center[0] - 5.5, center[1] - 3.0, r"$O_D$", color=JC["primary"], fontsize=9.5)
+    ax.annotate(
+        r"圆外顶点",
+        xy=outside_vertices[1],
+        xytext=(12, 28),
+        arrowprops=dict(arrowstyle="->", color=JC["risk"], lw=1.4),
+        color=JC["risk"],
+        fontsize=9,
+    )
+    ax.text(
+        0.03,
+        0.04,
+        rf"$D={diameter:.6f}\ \mathrm{{m}}$，$D/2={radius:.6f}\ \mathrm{{m}}$" "\n"
+        rf"$E={maximum_excess:.6f}\ \mathrm{{m}}>0$",
+        transform=ax.transAxes,
+        fontsize=9.2,
+        bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor=JC["risk"]),
+    )
+    ax.set_xlim(-29, 34)
+    ax.set_ylim(-26, 35)
+    ax.set_title("局部正五边形可行域：直径圆漏点")
+    style_geometry_axes(ax, "x / m", "y / m")
     panel_label(ax, "(b)")
 
     save_figure(fig, output_dir, "q1_03_diameter_circle_counterexample", title)
@@ -1083,13 +1173,17 @@ def write_q2_candidate_data(q2: dict[str, object], output_dir: Path) -> None:
     table.to_csv(output_dir / "q2_candidate_geometry_bounds.csv", index=False, encoding="utf-8-sig")
 
 
-def write_manifest(output_dir: Path, q2: dict[str, object]) -> None:
+def write_manifest(output_dir: Path, q1_counterexample: dict, q2: dict[str, object]) -> None:
     frame = pd.DataFrame([record.__dict__ for record in FIGURE_RECORDS])
     frame.to_csv(output_dir / "problem12_figure_manifest.csv", index=False, encoding="utf-8-sig")
     metadata = {
         "scheme": "Journal Calm / 期刊克制",
         "knowledge_base": str(DEFAULT_KNOWLEDGE_BASE),
         "figure_count": len(FIGURE_RECORDS),
+        "q1_counterexample_observation_count": int(len(np.asarray(q1_counterexample["sensors"]))),
+        "q1_counterexample_diameter_m": float(q1_counterexample["diameter"]),
+        "q1_counterexample_maximum_circle_excess_m": float(q1_counterexample["maximum_excess"]),
+        "q1_counterexample_circle_covers": bool(q1_counterexample["covers"]),
         "q2_candidate_count": int(len(np.asarray(q2["candidates"]))),
         "q2_shortlist_count": int(len(np.asarray(q2["shortlist"]))),
         "q2_final_point_local_m": np.asarray(q2["final_point"]).tolist(),
@@ -1108,12 +1202,33 @@ def main() -> None:
     if not bool(q1["covers"]):
         raise AssertionError("Problem 1 reference case should be covered by its diameter circle")
 
+    q1_counterexample = load_q1_counterexample(args.q1_counterexample_csv)
+    counterexample_vertices = np.asarray(q1_counterexample["vertices"])
+    counterexample_center = np.asarray(q1_counterexample["circle_center"])
+    counterexample_radius = float(q1_counterexample["radius"])
+    counterexample_excess = float(
+        np.max(np.linalg.norm(counterexample_vertices - counterexample_center, axis=1))
+        - counterexample_radius
+    )
+    if not np.isclose(
+        float(q1_counterexample["diameter"]), polygon_diameter(counterexample_vertices), atol=2e-9
+    ):
+        raise AssertionError("Problem 1 counterexample diameter does not match its polygon vertices")
+    if bool(q1_counterexample["covers"]):
+        raise AssertionError("Problem 1 counterexample must not be covered by its selected diameter circle")
+    if np.max(np.abs(np.asarray(q1_counterexample["errors"]))) > float(q1_counterexample["error_bound"]) + 1e-12:
+        raise AssertionError("Problem 1 counterexample contains an invalid bearing error")
+    if np.max(np.asarray(q1_counterexample["distances"])) > float(q1_counterexample["reception_radius"]) + 1e-9:
+        raise AssertionError("Problem 1 counterexample contains an out-of-range observation")
+    if not np.isclose(counterexample_excess, float(q1_counterexample["maximum_excess"]), atol=2e-9):
+        raise AssertionError("Problem 1 counterexample circle excess is inconsistent")
+
     q2 = evaluate_q2()
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     q1_01_halfplanes_and_intersection(q1, args.output_dir)
     q1_02_numeric_localization(q1, args.output_dir)
-    q1_03_diameter_circle_counterexample(q1, args.output_dir)
+    q1_03_diameter_circle_counterexample(q1_counterexample, args.output_dir)
     q1_A_geometry_edge_cases(args.output_dir)
     q2_01_safe_candidate_region(q2, args.output_dir)
     q2_02_angle_distance_tradeoff(q2, args.output_dir)
@@ -1121,7 +1236,7 @@ def main() -> None:
     q2_04_certified_bounds(q2, args.output_dir)
     q2_A_inner_outer_certificate(q2, args.output_dir)
     write_q2_candidate_data(q2, args.output_dir)
-    write_manifest(args.output_dir, q2)
+    write_manifest(args.output_dir, q1_counterexample, q2)
 
     print(f"Generated {len(FIGURE_RECORDS)} figure pairs in {args.output_dir}")
     print("Q2 candidates:", len(np.asarray(q2["candidates"])))

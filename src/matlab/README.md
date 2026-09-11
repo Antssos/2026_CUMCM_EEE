@@ -80,6 +80,33 @@ robot    = simulator.Robot;
 
 因此题 3/4 的策略可以把离线模拟器替换为官方客户端而无需改动主流程。在线客户端不依赖源位置真值，故结果中的清除率、源数和安全域真值校验会记为 `NaN`；这是避免在线模式错误使用隐藏真值的设计。
 
+两题还使用题面给出的源数上界 16 作为独立完成证书：一旦成功清除 16 个源，未访问搜索点和未判定频道都不可能再包含新源，算法立即退出，并把 `CompletionReason` 记为 `source_count_upper_bound`。源数为 10--15 时不会触发该证书，仍按覆盖证书或全频道判定完成。`FailedOpticalAttemptCount` 只统计算法主动进行、但未命中的提前清除尝试，与兜底清除网格失败分开。
+
+### 离线随机源设置
+
+默认离线模拟使用 `mrg32k3a` 私有随机流，不读写 MATLAB 全局 `rng`。频道抽样、径向位置、极角、接收半径、源类型、定向角和测量误差分别使用独立子流；更换 `NoiseSeed` 不会改变场景真值，更换 `ScenarioSeed` 也不会隐式改变噪声配置。默认示向误差为带种子的固定哈希，并将输出量化到官方测评日志使用的 0.01°。
+
+```matlab
+cfg = struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500, ...
+    BearingError=1,Speed=5);
+options = struct(ScenarioSeed=42,NoiseSeed=31415, ...
+    ErrorMode="iid_uniform",QuantizeBearing=true);
+sim3 = problem3OfflineSimulator(42,12,cfg,options);
+r3 = problem3AllDirection("","",42,12,sim3);
+
+sim4 = problem4OfflineSimulator(42,12,cfg,[],options);
+r4 = problem4MixedDirection("","",42,12,[],sim4);
+```
+
+`ErrorMode` 有四种：
+
+- `fixed_hash`：默认模式；同一种子、频道和位置始终重放同一误差，适合算法回归。
+- `iid_uniform`：每次有效示向独立抽取 `[-1°,1°]` 均匀误差，适合总体性能估计。
+- `channel_bias`：每个频道保持一个固定偏置，适合检验系统性标定误差。
+- `boundary_alternating`：在 `-1°` 与 `+1°` 边界交替，适合确定性最坏边界压力测试。
+
+四种模式都严格限制误差界；当 `QuantizeBearing=true` 时还保证输出为 0.01° 的整数倍。推荐把 `fixed_hash` 作为持续集成回归基线，以 `iid_uniform` 做大规模蒙特卡洛，以后两种模式做确定性鲁棒性门禁。
+
 ## 运行入口与产物
 
 离线运行（可选路径为空字符串表示不导出对应产物）：

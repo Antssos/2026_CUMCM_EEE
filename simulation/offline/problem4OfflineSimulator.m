@@ -9,20 +9,37 @@ classdef problem4OfflineSimulator < handle
         SourceDirectional
         SourceDirection
         Robot
+        SimulationOptions
+    end
+
+    properties (Access=private)
+        BearingNoiseStream
+        ChannelBearingBias
     end
 
     methods
-        function obj = problem4OfflineSimulator(seed, sourceCount, cfg, scenario)
-            if nargin < 4
-                rng(seed, "twister");
-                channels = randperm(20, sourceCount);
-                radial = cfg.TargetRadius * sqrt(rand(sourceCount, 1));
-                angle = 360 * rand(sourceCount, 1);
+        function obj = problem4OfflineSimulator(seed, sourceCount, cfg, scenario, options)
+            if nargin<4, scenario=[]; end
+            if nargin<5, options=struct(); end
+            obj.SimulationOptions=offlineSimulationOptions(seed,options);
+            obj.BearingNoiseStream=offlineRandomStream(obj.SimulationOptions.NoiseSeed,1);
+            biasStream=offlineRandomStream(obj.SimulationOptions.NoiseSeed,2);
+            obj.ChannelBearingBias=cfg.BearingError*(2*rand(biasStream,20,1)-1);
+            if isempty(scenario)
+                channelStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,1);
+                radialStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,2);
+                angleStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,3);
+                radiusStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,4);
+                typeStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,5);
+                directionStream=offlineRandomStream(obj.SimulationOptions.ScenarioSeed,6);
+                channels = randperm(channelStream,20,sourceCount);
+                radial = cfg.TargetRadius * sqrt(rand(radialStream,sourceCount,1));
+                angle = 360 * rand(angleStream,sourceCount,1);
                 positions = [radial.*cosd(angle), radial.*sind(angle)];
                 radii = cfg.ReceiveMin + ...
-                    (cfg.ReceiveMax-cfg.ReceiveMin) * rand(sourceCount, 1);
-                directional = rand(sourceCount, 1) < 0.55;
-                directions = 360 * rand(sourceCount, 1);
+                    (cfg.ReceiveMax-cfg.ReceiveMin) * rand(radiusStream,sourceCount,1);
+                directional = rand(typeStream,sourceCount,1) < 0.55;
+                directions = 360 * rand(directionStream,sourceCount,1);
             else
                 channels = scenario.Channels(:).';
                 positions = scenario.Positions;
@@ -73,8 +90,10 @@ classdef problem4OfflineSimulator < handle
             else
                 exact = atan2d(obj.SourcePosition(channel,2)-point(2), ...
                     obj.SourcePosition(channel,1)-point(1));
-                response = struct(Type="direction", Bearing=mod( ...
-                    exact+obj.fixedBearingError(point,channel), 360));
+                bearing=offlineBearingObservation(exact,point,channel,cfg, ...
+                    obj.SimulationOptions,obj.Robot.MeasureCount, ...
+                    obj.BearingNoiseStream,obj.ChannelBearingBias);
+                response = struct(Type="direction", Bearing=bearing);
             end
         end
 
@@ -103,10 +122,5 @@ classdef problem4OfflineSimulator < handle
             end
         end
 
-        function errorDeg = fixedBearingError(~, point, channel)
-            value = sin(point(1)*0.0129898 + point(2)*0.078233 + ...
-                channel*3.117) * 43758.5453;
-            errorDeg = 2*(value-floor(value))-1;
-        end
     end
 end

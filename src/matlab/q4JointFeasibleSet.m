@@ -149,7 +149,7 @@ function yes=shadowEverywhere(q,branches)
 yes=~isempty(branches);
 for b=branches
     mid=(b.Lo+b.Hi)/2; e=2*sin((b.Hi-b.Lo)/4); n=[cos(mid),sin(mid)]; P=b.Polygon;
-    if max((P-q)*n.'+e*vecnorm(P-q,2,2))>=-2e-6, yes=false; return; end
+    if max((q-P)*n.'+e*vecnorm(q-P,2,2))>=-2e-6, yes=false; return; end
 end
 end
 
