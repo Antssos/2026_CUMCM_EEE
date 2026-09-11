@@ -20,25 +20,25 @@ Config := {
 
     ; All coordinates are TARGET WINDOW CLIENT coordinates. Fill with F8.
     StartQ3: {X: 1163, Y: 563},         ; "开始问题3演练测试"
-    Confirm: {X: 1060, Y: 1363},         ; completion dialog "确认"
+    Confirm: {X: 1067, Y: 1372},         ; completion dialog "确认"
     ReturnPractice: {X: 1380, Y: 571},  ; "返回演练测试"
 
-    ; Use 2 to 4 pixels jointly. All must match before clicking Confirm.
-    ; Typical choices: two green pixels inside Confirm, one white dialog pixel,
-    ; one dim gray overlay pixel. Colors use 0xRRGGBB and come from F8.
-    ; Delete unused entries if you prefer only two or three joint samples.
+    ; The mouse is moved onto Confirm before polling, so its hover color becomes
+    ; a reliable positive feature together with stable popup/background pixels.
     DialogPixels: [
-        {X: 676, Y: 1353, Color: 0xF8F9FA},
-        {X: 281, Y: 1308, Color: 0x8E9395}
+        {X: 1067, Y: 1372, Color: 0x0E594C}, ; 确认按钮悬停绿色
+        {X: 1104, Y: 1063, Color: 0xFFFFFF}, ; 弹窗正文白色
+        {X: 947, Y: 1354, Color: 0xF8F9FA},  ; 弹窗底部浅色
+        {X: 281, Y: 1308, Color: 0x8E9395}   ; 外围灰色遮罩
     ],
 
-    ColorTolerance: 10,                ; recommended: 5 to 15 RGB levels
+    ColorTolerance: 20,                ; tolerate minor rendering differences
     PollPeriodMs: 10,                   ; completion-dialog polling period
-    DialogTimeoutMs: 30000,             ; never click after this timeout
+    DialogTimeoutMs: 5000,              ; allow slower simulator dialog rendering
     ActivateTimeoutMs: 2000,
-    StartToMatlabDelayMs: 5000,         ; fixed practice-start wait
+    StartToMatlabDelayMs: 5000,         ; Q3: start MATLAB after 5 s
     PostMatlabDelay: 0,                 ; normally 0; polling handles rendering
-    AfterConfirmDelayMs: 200
+    AfterConfirmDelayMs: 100
 }
 ; ===========================================================================
 
@@ -55,6 +55,13 @@ Thread "Interrupt", 0
 
 global IsRunning := false
 global MatlabPid := 0
+
+; CoordMode is thread-local in AutoHotkey. Every F8/F9 hotkey thread must
+; reapply this setting, otherwise a moved simulator window breaks all clicks.
+SetClientCoordMode() {
+    CoordMode "Mouse", "Client"
+    CoordMode "Pixel", "Client"
+}
 
 $F9::RunOneTest()
 $F8::CalibrationMode()
@@ -76,6 +83,7 @@ ShowReadyTip() {
 
 RunOneTest() {
     global IsRunning, Config
+    SetClientCoordMode()
 
     if IsRunning {
         MsgBox "一轮演练正在执行。Esc 可紧急停止。", "Q3 演练自动化", "Icon!"
@@ -124,7 +132,8 @@ ActivateTargetWindow() {
 ClickStartTest() {
     global Config
     ActivateTargetWindow()
-    Click Config.StartQ3.X, Config.StartQ3.Y
+    MouseMove Config.StartQ3.X, Config.StartQ3.Y, 0
+    Click
 }
 
 RunMatlab() {
@@ -144,6 +153,8 @@ RunMatlab() {
 
 WaitForFinishDialog() {
     global Config
+    ActivateTargetWindow()
+    MouseMove Config.Confirm.X, Config.Confirm.Y, 0
     deadline := A_TickCount + Config.DialogTimeoutMs
     while A_TickCount < deadline {
         if DialogPixelsMatch()
@@ -160,26 +171,29 @@ DialogPixelsMatch() {
         catch
             return false
     }
+    matches := 0
     for sample in Config.DialogPixels {
         try actualColor := PixelGetColor(sample.X, sample.Y, "RGB")
         catch
             return false
-        if !ColorNear(actualColor, sample.Color, Config.ColorTolerance)
-            return false
+        if ColorNear(actualColor, sample.Color, Config.ColorTolerance)
+            matches += 1
     }
-    return true
+    return matches >= 2
 }
 
 ClickConfirm() {
     global Config
     ActivateTargetWindow()
-    Click Config.Confirm.X, Config.Confirm.Y
+    MouseMove Config.Confirm.X, Config.Confirm.Y, 0
+    Click
 }
 
 ClickReturn() {
     global Config
     ActivateTargetWindow()
-    Click Config.ReturnPractice.X, Config.ReturnPractice.Y
+    MouseMove Config.ReturnPractice.X, Config.ReturnPractice.Y, 0
+    Click
 }
 
 ColorNear(actual, expected, tolerance) {
@@ -195,6 +209,7 @@ ColorNear(actual, expected, tolerance) {
 }
 
 CalibrationMode() {
+    SetClientCoordMode()
     ToolTip
     Sleep 60
     MouseGetPos &x, &y
