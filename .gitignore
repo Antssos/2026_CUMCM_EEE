@@ -79,8 +79,11 @@ credentials/
 25A/
 local/
 
+# 官方仿真器及其运行时文件（不提交）
+simluation/
 # 官方仿真器及其运行时文件（不提交）=
 simulation/automation/csv/*.csv
 simulation/automation/history/
 simulation/automation/**/__pycache__/
-simulation/Jammers-simulator-full
+simulation/Jammers-simulator-full/
+.matlab_pref_q12/

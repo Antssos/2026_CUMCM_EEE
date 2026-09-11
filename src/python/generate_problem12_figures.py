@@ -86,6 +86,12 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=ROOT / "data" / "问题1_五次观测正五边形反例.csv",
     )
+    parser.add_argument(
+        "--only",
+        choices=("q1_01_bearing_halfplanes",),
+        default=None,
+        help="仅生成指定图件；默认生成全部问题1/2图件",
+    )
     return parser.parse_args()
 
 
@@ -1202,6 +1208,12 @@ def main() -> None:
     if not bool(q1["covers"]):
         raise AssertionError("Problem 1 reference case should be covered by its diameter circle")
 
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    if args.only == "q1_01_bearing_halfplanes":
+        q1_01_halfplanes_and_intersection(q1, args.output_dir)
+        print(f"Generated {args.only} in {args.output_dir}")
+        return
+
     q1_counterexample = load_q1_counterexample(args.q1_counterexample_csv)
     counterexample_vertices = np.asarray(q1_counterexample["vertices"])
     counterexample_center = np.asarray(q1_counterexample["circle_center"])
@@ -1224,8 +1236,6 @@ def main() -> None:
         raise AssertionError("Problem 1 counterexample circle excess is inconsistent")
 
     q2 = evaluate_q2()
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-
     q1_01_halfplanes_and_intersection(q1, args.output_dir)
     q1_02_numeric_localization(q1, args.output_dir)
     q1_03_diameter_circle_counterexample(q1_counterexample, args.output_dir)

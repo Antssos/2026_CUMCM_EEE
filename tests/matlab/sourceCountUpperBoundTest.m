@@ -4,6 +4,8 @@ classdef sourceCountUpperBoundTest < matlab.unittest.TestCase
             root=fileparts(fileparts(fileparts(mfilename("fullpath"))));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
                 fullfile(root,"src","matlab")));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
+                fullfile(root,"simulation","offline")));
         end
     end
 
@@ -25,6 +27,7 @@ classdef sourceCountUpperBoundTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(result.ClearedCount,16);
             testCase.verifyTrue(result.MaxSourceCountReached);
+            testCase.verifyTrue(result.MaxSourceCountDiscovered);
             testCase.verifyEqual(result.CompletionReason,"source_count_upper_bound");
             testCase.verifyTrue(result.CompletionCertified);
             testCase.verifyGreaterThan(result.RemainingCoverageCells,0);
@@ -44,6 +47,7 @@ classdef sourceCountUpperBoundTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(result.ClearedCount,15);
             testCase.verifyFalse(result.MaxSourceCountReached);
+            testCase.verifyFalse(result.MaxSourceCountDiscovered);
             testCase.verifyNotEqual(result.CompletionReason,"source_count_upper_bound");
             testCase.verifyTrue(result.CompletionCertified);
         end
