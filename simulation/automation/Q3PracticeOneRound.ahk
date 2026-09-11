@@ -81,6 +81,7 @@ RunOneTest() {
     IsRunning := true
     try {
         ValidateConfig()
+        DismissExistingFinishDialog()
         ClickStartTest()
         Sleep Config.StartToMatlabDelayMs
         RunMatlab()
@@ -101,6 +102,22 @@ RunOneTest() {
     } finally {
         IsRunning := false
     }
+}
+
+DismissExistingFinishDialog() {
+    global Config
+    ActivateTargetWindow()
+    MouseMove Config.Confirm.X, Config.Confirm.Y, 0
+    Sleep 80
+    if !DialogPixelsMatch()
+        return
+
+    ; A previous interrupted round may have left its completion dialog open.
+    ; Close only when the same multi-pixel signature used after MATLAB matches.
+    ClickConfirm()
+    Sleep Config.AfterConfirmDelayMs
+    ClickReturn()
+    Sleep 150
 }
 
 ActivateTargetWindow() {

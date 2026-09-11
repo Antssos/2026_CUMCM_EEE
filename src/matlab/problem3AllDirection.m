@@ -1,4 +1,4 @@
-function result = problem3AllDirection(figureFile,resultFile,seed,sourceCount,simulator)
+function result = problem3AllDirection(figureFile,resultFile,seed,sourceCount,simulator,cfgOverride)
 %PROBLEM3ALLDIRECTION Certified Q3 strategy; simulator is injected separately.
 if nargin<1, figureFile=""; end
 if nargin<2, resultFile=""; end
@@ -7,7 +7,12 @@ if nargin<4, sourceCount=12; end
 cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
     CellSide=100,ClearRadius=19.9,Beta=.8,Gain=120,Movable=true, ...
     RouteMode="multistart",RouteDiscount=1,OpticalRadius=80, ...
-    OpticalAttempts=2,ShareSine=.12,Speed=5,MaxSourceCount=16);
+    OpticalAttempts=2,ShareSine=.12,ProjectedClear=true,AnchorRadius=1300, ...
+    Speed=5,MaxSourceCount=16);
+if nargin>=6 && ~isempty(cfgOverride)
+    names=fieldnames(cfgOverride);
+    for k=1:numel(names), cfg.(names{k})=cfgOverride.(names{k}); end
+end
 [cells,anchors]=coverageGeometry(cfg);
 if nargin<5||isempty(simulator), simulator=problem3OfflineSimulator(seed,sourceCount,cfg); end
 blank=struct(Status="UNKNOWN",PositivePoints=zeros(0,2),Bearings=zeros(0,1), ...
@@ -95,7 +100,7 @@ for i=0:35
         cells(end+1,:)=q; %#ok<AGROW>
     end
 end
-rho=900*sqrt(3); a=(0:60:300).'; anchors=[0 0;rho*cosd(a),rho*sind(a)];
+rho=cfg.AnchorRadius; a=(0:60:300).'; anchors=[0 0;rho*cosd(a),rho*sind(a)];
 assert(all(min(distanceMatrix(cells,anchors),[],2)+s/sqrt(2)<1000), ...
     "Q3 fallback layout lacks a coverage certificate");
 end
@@ -189,7 +194,11 @@ trace=struct('Channel',{},'Before',{},'After',{},'Bound',{},'Query',{});
 while state.Status=="FOUND"
     r=state.MecRadius; c=state.MecCenter;
     if r<=cfg.ClearRadius
-        if simulator.clear(c,ch,cfg), state.Status="CLEARED"; else, state.Status="UNRESOLVED"; end
+        q=c;
+        if cfg.ProjectedClear
+            q=certifiedClearPoint(simulator.Robot.Position,state.SafePolygon,c,r,cfg.ClearRadius);
+        end
+        if simulator.clear(q,ch,cfg), state.Status="CLEARED"; else, state.Status="UNRESOLVED"; end
         break
     end
     if r<=cfg.OpticalRadius && state.OpticalAttempts<cfg.OpticalAttempts ...
@@ -253,6 +262,34 @@ for k=1:size(n,1), P=clip(P,n(k,:),dot(n(k,:),c)+r/cosd(step/2)); end
 end
 function P=diskPolygon(c,r,step)
 a=(0:step:360-step).'; P=c+r/cosd(step/2)*[cosd(a),sind(a)];
+end
+
+function q=certifiedClearPoint(current,P,center,radius,limit)
+% Nearest point that clears every location in the feasible polygon.
+if radius>limit+1e-8, error("Q3 clear region exceeds radius"); end
+safe=@(x) max(vecnorm(P-x,2,2))<=limit+1e-8;
+if safe(current), q=current; return; end
+points=center; r=limit-1e-6;
+for i=1:size(P,1)
+    v=P(i,:); d=norm(current-v);
+    if d>1e-12
+        x=v+r*(current-v)/d;
+        if safe(x), points(end+1,:)=x; end %#ok<AGROW>
+    end
+end
+for i=1:size(P,1)-1
+    for j=i+1:size(P,1)
+        a=P(i,:); b=P(j,:); d=norm(b-a);
+        if d<=1e-10||d>2*r, continue; end
+        mid=(a+b)/2; h=sqrt(max(0,r^2-d^2/4)); u=[-(b(2)-a(2)),b(1)-a(1)]/d;
+        for sign=[-1,1]
+            x=mid+sign*h*u;
+            if safe(x), points(end+1,:)=x; end %#ok<AGROW>
+        end
+    end
+end
+[~,i]=min(vecnorm(points-current,2,2)); q=points(i,:);
+if ~safe(q), error("Q3 projected clear point is unsafe"); end
 end
 function out=clip(P,n,b)
 out=zeros(0,2); m=size(P,1); if m==0, return; end
