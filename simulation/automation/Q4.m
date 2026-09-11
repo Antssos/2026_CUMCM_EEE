@@ -1,6 +1,6 @@
 % Q4 单轮演练/离线入口。AHK 已先点击问题4演练按钮。
 offlineSet = 0;                 % 0=2026本机演练，1=离线仿真
-algorithmVersion = "q4_v1_certified_center_probe";
+algorithmVersion = "q4_v24_compact28_defer400";
 projectRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 addpath(fullfile(projectRoot,"src","matlab"));
 addpath(fullfile(projectRoot,"simulation","automation","support"));
