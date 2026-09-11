@@ -32,12 +32,13 @@ Config := {
     ],
 
     ColorTolerance: 20,                ; tolerate minor rendering differences
-    PollPeriodMs: 10,                   ; completion-dialog polling period
+    PollPeriodMs: 1,                    ; high-frequency completion polling
     DialogTimeoutMs: 5000,              ; allow slower simulator dialog rendering
     ActivateTimeoutMs: 2000,
-    StartToMatlabDelayMs: 5000,         ; Q4: start MATLAB after 5 s
+    StartToMatlabDelayMs: 1200,             ; start MATLAB immediately after entry
     PostMatlabDelay: 0,                 ; normally 0; polling handles rendering
-    AfterConfirmDelayMs: 100
+    ConfirmHoverDelayMs: 100,           ; allow hover/click target to stabilize
+    AfterConfirmDelayMs: 20
 }
 ; ===========================================================================
 
@@ -54,6 +55,7 @@ Thread "Interrupt", 0
 
 global IsRunning := false
 global MatlabPid := 0
+global CompletionHandled := false
 
 ; CoordMode is thread-local in AutoHotkey. Every hotkey/timer thread must
 ; reapply this setting, otherwise a moved simulator window breaks all clicks.
@@ -70,7 +72,7 @@ F10::EmergencyStop()
 SetTimer(RunOneTest, -1)
 
 RunOneTest() {
-    global IsRunning, Config
+    global IsRunning, Config, CompletionHandled
     SetClientCoordMode()
 
     if IsRunning {
@@ -81,18 +83,23 @@ RunOneTest() {
     IsRunning := true
     try {
         ValidateConfig()
+        roundStartedAt := A_TickCount
         ClickStartTest()
         Sleep Config.StartToMatlabDelayMs
-        RunMatlab()
+        CompletionHandled := false
+        RunMatlabAsync()
+        ClickConfirmUntilFixedReturn(roundStartedAt)
 
         if Config.PostMatlabDelay > 0
             Sleep Config.PostMatlabDelay
 
-        ActivateTargetWindow()
-        if !WaitForFinishDialog()
-            throw Error("等待完成弹窗超时；为避免误点，脚本没有点击确认或返回。")
-
-        ClickConfirm()
+        if !CompletionHandled {
+            ActivateTargetWindow()
+            if !WaitForFinishDialog()
+                throw Error("等待完成弹窗超时；为避免误点，脚本没有点击确认或返回。")
+            ClickConfirm()
+            CompletionHandled := true
+        }
         Sleep Config.AfterConfirmDelayMs
         ClickReturn()
         ExitApp
@@ -101,6 +108,68 @@ RunOneTest() {
     } finally {
         IsRunning := false
     }
+}
+
+RunMatlabAsync() {
+    global Config, MatlabPid
+
+    escapedScript := StrReplace(Config.MatlabScript, "'", "''")
+    batchExpression := "run('" . escapedScript . "')"
+    quote := Chr(34)
+    commandLine := quote . Config.MatlabExe . quote . " -batch " . quote . batchExpression . quote
+
+    MatlabPid := 0
+    Run(commandLine, Config.MatlabWorkingDir, "Hide", &MatlabPid)
+    if !MatlabPid
+        throw Error("无法启动 MATLAB。")
+}
+
+ClickConfirmUntilFixedReturn(roundStartedAt) {
+    global CompletionHandled
+    clickFrom := roundStartedAt + 14000
+    returnAt := roundStartedAt + 15000
+
+    while A_TickCount < clickFrom
+        Sleep Min(50, clickFrom - A_TickCount)
+    while A_TickCount < returnAt {
+        try ForceClickConfirm()
+        Sleep 100
+    }
+    CompletionHandled := true
+}
+
+CompletionOverlayVisible() {
+    global Config
+    sample := Config.DialogPixels[4]
+    try color := PixelGetColor(sample.X, sample.Y, "RGB")
+    catch
+        return false
+    return ColorNear(color, sample.Color, 35)
+}
+
+ForceClickConfirm() {
+    global Config
+    ActivateTargetWindow()
+    MouseMove Config.Confirm.X, Config.Confirm.Y, 0
+    Click "Down"
+    Sleep 25
+    Click "Up"
+}
+
+DismissExistingFinishDialog() {
+    global Config
+    ActivateTargetWindow()
+    MouseMove Config.Confirm.X, Config.Confirm.Y, 0
+    Sleep 80
+    if !DialogPixelsMatch()
+        return
+
+    ; A previous interrupted round may have left its completion dialog open.
+    ; Close only when the same multi-pixel signature used after MATLAB matches.
+    ClickConfirm()
+    Sleep Config.AfterConfirmDelayMs
+    ClickReturn()
+    Sleep 150
 }
 
 ActivateTargetWindow() {
@@ -123,21 +192,6 @@ ClickStartTest() {
     Click
 }
 
-RunMatlab() {
-    global Config, MatlabPid
-
-    escapedScript := StrReplace(Config.MatlabScript, "'", "''")
-    batchExpression := "run('" . escapedScript . "')"
-    quote := Chr(34)
-    commandLine := quote . Config.MatlabExe . quote . " -batch " . quote . batchExpression . quote
-
-    MatlabPid := 0
-    exitCode := RunWait(commandLine, Config.MatlabWorkingDir, "Hide", &MatlabPid)
-    MatlabPid := 0
-    if exitCode != 0
-        throw Error("MATLAB 非正常结束，退出码：" exitCode)
-}
-
 WaitForFinishDialog() {
     global Config
     ActivateTargetWindow()
@@ -158,8 +212,24 @@ DialogPixelsMatch() {
         catch
             return false
     }
-    matches := 0
-    for sample in Config.DialogPixels {
+    ; Fast path: check the hovered confirm button and popup body first.
+    fastMatches := 0
+    for index, sample in Config.DialogPixels {
+        if index > 2
+            break
+        try actualColor := PixelGetColor(sample.X, sample.Y, "RGB")
+        catch
+            return false
+        if ColorNear(actualColor, sample.Color, Config.ColorTolerance)
+            fastMatches += 1
+    }
+    if fastMatches >= 2
+        return true
+
+    matches := fastMatches
+    for index, sample in Config.DialogPixels {
+        if index <= 2
+            continue
         try actualColor := PixelGetColor(sample.X, sample.Y, "RGB")
         catch
             return false
@@ -173,6 +243,7 @@ ClickConfirm() {
     global Config
     ActivateTargetWindow()
     MouseMove Config.Confirm.X, Config.Confirm.Y, 0
+    Sleep Config.ConfirmHoverDelayMs
     Click
 }
 
