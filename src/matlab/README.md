@@ -1,0 +1,112 @@
+# MATLAB 代码结构说明
+
+本目录实现题目 1--4 的定位、巡检和清除算法，并支持两种运行环境：带真值的离线模拟，以及仅经由本机官方练习接口交互的在线练习。所有坐标单位为 m，方位角单位为 °。
+
+## 目录职责与调用关系
+
+```text
+题 1：problem1Localization
+      └─ minimumEnclosingCircle2D
+
+题 2：problem2SecondPoint
+      └─ localizationMecBounds
+          └─ minimumEnclosingCircle2D
+
+题 3：problem3AllDirection ── problem3OfflineSimulator（默认离线模拟）
+      │                       或 officialJammersClient（官方练习）
+      └─ 内部：路径规划、半平面裁剪、安全域/MEC 更新、补测点选择、绘图
+
+题 4：problem4MixedDirection ─ problem4OfflineSimulator（默认离线模拟）
+      │                         或 officialJammersClient（官方练习）
+      └─ 内部：快速搜索、三角网格保证搜索、安全域/MEC 更新、兜底清除、绘图
+
+runQ3 / runQ4
+  └─ runOfficialPracticeMatlab
+      ├─ officialJammersClient
+      └─ problem3AllDirection / problem4MixedDirection
+```
+
+各 `problem*.m` 是可直接调用的顶层函数；同一文件中其余函数均为局部实现细节，不作为跨文件 API。题 3 与题 4 各自保留一套局部的多边形裁剪和最小包围圆实现，以便策略文件可以独立运行；题 1/2 则共用独立的 `minimumEnclosingCircle2D.m`。
+
+## 文件说明
+
+| 文件 | 角色 | 主要输入与输出 |
+| --- | --- | --- |
+| `problem1Localization.m` | 题 1：把每次示向及其误差转为两个半平面，求公共可行多边形，并报告其直径圆和最小包围圆（MEC）。 | 输入检测点 `n×2`、方位 `n×1`、误差；输出 `vertices`、`diameter`、`mecCenter`、`mecRadius` 等结构体字段。 |
+| `minimumEnclosingCircle2D.m` | 通用二维 MEC 求解器。枚举由 1、2、3 个点支撑的候选圆，保留覆盖全部输入点的最小圆。 | 输入有限的 `n×2` 点集；输出圆心、半径、支撑点下标。 |
+| `localizationMecBounds.m` | 题 2 的连续方位离散复核。对第二观测点的可能方位进行扫描，以内、外包先验多边形构造 MEC 半径下界/上界。 | 输入一个或多个第二点；每行输出 `[lowerBound, upperBound]`。 |
+| `problem2SecondPoint.m` | 题 2：先以最坏交会角和近似最小极大定位尺度分别优化，再用 `localizationMecBounds` 对短名单做几何复核。可选导出 CSV 表和 PNG 图。 | 返回四类候选点、评价指标、MEC 界及优化器状态。 |
+| `problem3OfflineSimulator.m` | 题 3 全向源的可复现实验环境，实现 `measure`、`clear` 和机器人运动/时间统计。 | 由随机种子生成源位置和接收半径；`HasGroundTruth=true`。 |
+| `problem3AllDirection.m` | 题 3 端到端策略：六边形搜索点覆盖、20 个频道扫描、机会补测、基于安全域 MEC 的自适应定位和清除。 | 可选图、结果表、种子、源数、模拟器；返回策略状态和机器人统计。 |
+| `problem4OfflineSimulator.m` | 题 4 混合源离线环境；在题 3 规则上增加定向源的半平面接收约束，也支持注入固定场景。 | 提供位置、接收半径、是否定向、方向等真值。 |
+| `problem4MixedDirection.m` | 题 4 端到端策略：先走短路径快速发现，再按三角网格保证覆盖；定位失败时在安全域上生成清除网格兜底。 | 可选图、结果表、种子、源数、场景、模拟器；返回搜索、清除和统计结果。 |
+| `officialJammersClient.m` | 本机官方练习 HTTP 客户端。将策略所需的 `measure`/`clear` 接口映射到 `/enter`、`/measure`、`/clear`、`/exit`。 | 仅允许 `http://127.0.0.1:<port>`；维护机器人状态和可脱敏的请求历史。 |
+| `runOfficialPracticeMatlab.m` | 在线练习总入口：建立客户端、执行题 3/4 策略、捕获异常并写出审计日志。 | 输出运行结果和本次日志目录。 |
+| `runQ3.m`、`runQ4.m` | 题 3、题 4 的轻量包装入口。 | 分别转调 `runOfficialPracticeMatlab(3,...)` 与 `(4,...)`。 |
+
+## 核心数据流
+
+### 题 1--2：由示向约束到定位误差
+
+1. 每条带误差的方位观测被转换为两条边界射线对应的半平面。
+2. 半平面相交得到目标位置的凸可行域；题 1 直接报告其顶点、直径和 MEC。
+3. 题 2 在候选第二观测点上评估最坏交会角和近似误差，再对少量优选点枚举可能第二方位，得到 MEC 半径的上下界。
+
+题 2 使用 `fminimax`，因此需要 MATLAB Optimization Toolbox。`problem2SecondPoint()` 无参调用时会缓存结果；传入输出路径时会写表格或导出图像。
+
+### 题 3--4：巡检、定位、清除闭环
+
+两题的顶层策略都维护 20 个频道的 `states` 数组。每个元素主要包含：
+
+- `Status`：`UNKNOWN`、`FOUND`、`CLEARED`、`ABSENT` 或 `UNRESOLVED`；
+- `PositivePoints` / `Bearings`：收到示向信号的观测位置及方位；
+- `NoSignalPoints`：无信号观测位置；
+- `SafePolygon`：由目标活动范围、示向扇形和接收范围组成的保守可行多边形；
+- `MecCenter`、`MecRadius`、`MecHistory`：安全域的最小包围圆及其收敛记录；
+- 题 4 另记录机会补测与兜底清除网格的信息。
+
+收到 `direction` 后，`updateGeometry` 会更新安全多边形与 MEC；MEC 半径达到 `ClearThreshold` 后，策略在圆心执行清除。收到 `near` 时直接尝试清除；`no_signal` 则用于收集负观测信息。题 3 在必要时挑选保证可接收的额外观测点继续缩小安全域；题 4 对未能直接清除的频道，在安全域上布置三角清除网格，给出覆盖性兜底。
+
+模拟器与 `officialJammersClient` 对策略暴露相同的最小接口：
+
+```matlab
+response = simulator.measure(point, channel, cfg);  % Type: direction / near / no_signal
+success  = simulator.clear(point, channel, cfg);
+robot    = simulator.Robot;
+```
+
+因此题 3/4 的策略可以把离线模拟器替换为官方客户端而无需改动主流程。在线客户端不依赖源位置真值，故结果中的清除率、源数和安全域真值校验会记为 `NaN`；这是避免在线模式错误使用隐藏真值的设计。
+
+## 运行入口与产物
+
+离线运行（可选路径为空字符串表示不导出对应产物）：
+
+```matlab
+r1 = problem1Localization(points, bearings, 1);
+r2 = problem2SecondPoint("figures/generated/q2.png", "results/generated/q2.csv");
+r3 = problem3AllDirection("figures/generated/q3.png", "results/generated/q3.csv");
+r4 = problem4MixedDirection("figures/generated/q4.png", "results/generated/q4.csv");
+```
+
+官方练习运行：
+
+```matlab
+[result, logDir] = runQ3("team_id");
+[result, logDir] = runQ4("team_id");
+```
+
+`runQ3` / `runQ4` 也会读取环境变量 `JAMMERS_ROBOT_ID`；未提供时才在命令行询问。在线运行仅连接本机 `127.0.0.1:2026`，并在 `results/generated/plaintext_logs/q[3|4]-<timestamp>/` 写出：
+
+- `run.log`：MATLAB 控制台日志；
+- `events.jsonl`：逐次 HTTP 事件，机器人编号已脱敏；
+- `result.json` 与 `result.mat`：策略返回结构体；
+- `summary.json`：运行模式、动作统计、耗时与异常摘要。
+
+离线策略的 `resultFile` 由 `writetable` 生成汇总 CSV，`figureFile` 由 `exportgraphics` 生成 PNG。输出目录应由调用者预先创建；代码不会自动创建图表或 CSV 的父目录。
+
+## 维护注意事项
+
+- 顶层函数的可选参数按位置传递，扩展参数时应保持现有顺序，避免破坏现有调用。
+- `problem3AllDirection` 和 `problem4MixedDirection` 的局部 `cfg` 是算法假设的集中位置；修改搜索半径、接收范围、角度误差或清除阈值时，应同时复核覆盖保证与结果解释。
+- 在线适配器只允许回环地址，且 `redactedHistory()` 会移除 `robot_id`；不要绕过这一日志脱敏路径。
+- `theme`、`exportgraphics`、`jsonencode(..., PrettyPrint=true)` 等绘图/序列化调用要求相对较新的 MATLAB 版本；题 2 还需要 Optimization Toolbox。
