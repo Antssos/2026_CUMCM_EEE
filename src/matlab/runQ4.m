@@ -21,8 +21,10 @@ end
 if offlineSet==0
     robotId=resolveJammersRobotId(robotId);
     [result,runDirectory]=runOfficialPracticeMatlab(4,robotId,outputRoot);
+    appendSimulationCsv(4,result,"online",runDirectory);
 else
     result=problem4MixedDirection("","",seed,sourceCount);
     runDirectory="";
+    appendSimulationCsv(4,result,"offline",runDirectory);
 end
 end

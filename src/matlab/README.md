@@ -100,6 +100,8 @@ r3 = runQ3(1);                         % 离线：默认种子、12个源
 r4 = runQ4(1);
 ```
 
+每次调用 `runQ3` 或 `runQ4` 只追加一行摘要：分别写入 `simluation/simpart/csv/problem3.csv` 和 `problem4.csv`，不会覆盖历史运行记录。第二列为本次运行平均每个已清除源耗时，第三列为包含本次在内最近 30 次运行的平均值。
+
 `runQ3()` / `runQ4()` 顶部的 `defaultOfflineSet=0` 是默认开关；改成 `1` 即默认离线。旧写法 `runQ3("team_id")`、`runQ4("team_id")` 仍按线上模式运行。线上队号按“调用参数 → 环境变量 `JAMMERS_ROBOT_ID` → 被 Git 忽略的 `local/simulator_robot_id.txt`”自动读取；三处都没有时才首次询问并保存。线上日志写入 `results/generated/plaintext_logs/q[3|4]-<timestamp>/`：
 
 - `run.log`：MATLAB 控制台日志；

@@ -5,7 +5,8 @@ if nargin<2, resultFile=""; end
 if nargin<3, seed=20260911; end
 if nargin<4, sourceCount=12; end
 cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
-    CellSide=100,ClearRadius=19.9,Beta=.8,OpticalRadius=80, ...
+    CellSide=100,ClearRadius=19.9,Beta=.8,Gain=120,Movable=true, ...
+    RouteMode="multistart",RouteDiscount=1,OpticalRadius=80, ...
     OpticalAttempts=2,ShareSine=.12,Speed=5);
 [cells,anchors]=coverageGeometry(cfg);
 if nargin<5||isempty(simulator), simulator=problem3OfflineSimulator(seed,sourceCount,cfg); end
@@ -18,29 +19,29 @@ searchPoints=zeros(0,2); moves=struct('Anchor',{},'Original',{},'Point',{},'Marg
 contractions=struct('Channel',{},'Before',{},'After',{},'Bound',{},'Query',{});
 [states,missing]=scanStation(states,simulator,anchors(1,:),missing,cells,cfg);
 searchPoints(end+1,:)=anchors(1,:);
-while any(missing)&&any([states.Status]=="UNKNOWN")&&~isempty(unvisited)
+while true
+    needSearch=any(missing)&&any([states.Status]=="UNKNOWN")&&~isempty(unvisited);
     targets=find([states.Status]=="FOUND");
-    if ~isempty(targets)
-        [targetDistance,j]=min(vecnorm(vertcat(states(targets).MecCenter)-simulator.Robot.Position,2,2));
-        anchorDistance=min(vecnorm(anchors(unvisited,:)-simulator.Robot.Position,2,2));
-        if targetDistance<anchorDistance
-            ch=targets(j); [states(ch),new]=localize(states(ch),simulator,ch,cfg);
-            contractions=[contractions,new]; %#ok<AGROW>
-            p=simulator.Robot.Position;
-            gain=sum(missing&distanceMatrix(cells,p)<=1000-cfg.CellSide/sqrt(2)-1e-5);
-            if gain>=120
-                [states,missing]=scanStation(states,simulator,p,missing,cells,cfg);
-                searchPoints(end+1,:)=p;
-            end
-            continue
+    if ~needSearch&&isempty(targets), break; end
+    if needSearch, unvisited=pruneStations(unvisited,anchors,cells,missing,cfg); end
+    [kind,id,q,certificate,unvisited]=nextAction(unvisited,anchors,cells,missing, ...
+        simulator.Robot.Position,states,needSearch,cfg);
+    if kind=="target"
+        [states(id),new]=localize(states(id),simulator,id,cfg);
+        contractions=[contractions,new]; %#ok<AGROW>
+        p=simulator.Robot.Position;
+        gain=sum(missing&distanceMatrix(cells,p)<=1000-cfg.CellSide/sqrt(2)-1e-5);
+        if needSearch&&gain>=cfg.Gain
+            [states,missing]=scanStation(states,simulator,p,missing,cells,cfg);
+            searchPoints(end+1,:)=p;
         end
+    elseif kind=="anchor"
+        [states,missing]=scanStation(states,simulator,q,missing,cells,cfg);
+        searchPoints(end+1,:)=q;
+        if ~isempty(certificate), moves(end+1)=certificate; end %#ok<AGROW>
+    else
+        break
     end
-    [k,q,certificate,unvisited]=nextStation(unvisited,anchors,cells,missing, ...
-        simulator.Robot.Position,states,cfg);
-    if isempty(k), continue; end
-    [states,missing]=scanStation(states,simulator,q,missing,cells,cfg);
-    searchPoints(end+1,:)=q;
-    if ~isempty(certificate), moves(end+1)=certificate; end %#ok<AGROW>
 end
 for ch=find([states.Status]=="UNKNOWN"), states(ch).Status="ABSENT"; end
 for ch=find([states.Status]=="FOUND")
@@ -97,9 +98,9 @@ for ch=find([states.Status]=="FOUND")
 end
 end
 
-function [k,q,cert,unvisited]=nextStation(unvisited,anchors,cells,missing,current,states,cfg)
-cert=[]; k=[]; q=[]; R=1000-cfg.CellSide/sqrt(2)-1e-5;
-while ~isempty(unvisited)
+function unvisited=pruneStations(unvisited,anchors,cells,missing,cfg)
+R=1000-cfg.CellSide/sqrt(2)-1e-5;
+while numel(unvisited)>1
     cover=false(numel(missing),numel(unvisited));
     for j=1:numel(unvisited), cover(:,j)=missing&distanceMatrix(cells,anchors(unvisited(j),:))<=R; end
     redundant=[];
@@ -109,31 +110,50 @@ while ~isempty(unvisited)
     if isempty(redundant), break; end
     unvisited(redundant)=[];
 end
-if isempty(unvisited), return; end
-[~,order]=sort(vecnorm(anchors(unvisited,:)-current,2,2));
-candidates=unvisited(order(1:min(2,end))); best=inf; targets=find([states.Status]=="FOUND");
-for candidate=candidates
+end
+
+function [kind,id,q,cert,unvisited]=nextAction(unvisited,anchors,cells,missing,current,states,needSearch,cfg)
+kind=""; id=[]; q=[]; cert=[]; targets=find([states.Status]=="FOUND");
+anchorIds=unvisited; if ~needSearch, anchorIds=[]; end
+points=[anchors(anchorIds,:);targetCenters(states,targets)];
+if isempty(points), return; end
+[base,best]=vtimeRoute(current,points,cfg.RouteMode,cfg.RouteDiscount);
+nAnchors=numel(anchorIds); first=base(1);
+if first<=nAnchors, kind="anchor"; id=anchorIds(first); q=points(first,:);
+else, kind="target"; id=targets(first-nAnchors); q=points(first,:); end
+if ~cfg.Movable||isempty(anchorIds), return; end
+R=1000-cfg.CellSide/sqrt(2)-1e-5;
+for candidate=anchorIds
     others=setdiff(unvisited,candidate); essential=missing;
     if ~isempty(others)
         otherCover=false(size(missing));
         for j=others, otherCover=otherCover|distanceMatrix(cells,anchors(j,:))<=R; end
         essential=missing&~otherCover;
     end
-    goals=current;
+    taskIndex=find(anchorIds==candidate,1); goals=current;
     if ~isempty(targets)
         [~,j]=min(vecnorm(vertcat(states(targets).MecCenter)-anchors(candidate,:),2,2));
         target=states(targets(j)).MecCenter; goals=[goals;target;(current+target)/2]; %#ok<AGROW>
     end
+    successor=find(base==taskIndex,1)+1;
+    if successor<=numel(base), goals=[goals;points(base(successor),:)]; end %#ok<AGROW>
     for g=1:size(goals,1)
         point=projectSegment(anchors(candidate,:),goals(g,:),cells(essential,:),R);
-        score=norm(point-current)+routeLowerBound(point,anchors(setdiff(unvisited,candidate),:));
-        if score<best
-            margin=min([R-distanceMatrix(cells(essential,:),point);R]); best=score; k=candidate; q=point;
-            cert=struct(Anchor=k,Original=anchors(k,:),Point=q,Margin=margin);
+        modified=points; modified(taskIndex,:)=point; rest=setdiff(1:size(points,1),taskIndex,"stable");
+        [~,tail]=vtimeRoute(point,modified(rest,:),"standard",cfg.RouteDiscount);
+        score=norm(point-current)+cfg.RouteDiscount*tail;
+        if score<best-1e-7
+            margin=min([R-distanceMatrix(cells(essential,:),point);R]); best=score;
+            kind="anchor"; id=candidate; q=point;
+            cert=struct(Anchor=id,Original=anchors(id,:),Point=q,Margin=margin);
         end
     end
 end
-unvisited(unvisited==k)=[];
+if kind=="anchor", unvisited(unvisited==id)=[]; end
+end
+
+function points=targetCenters(states,targets)
+if isempty(targets), points=zeros(0,2); else, points=vertcat(states(targets).MecCenter); end
 end
 
 function q=projectSegment(origin,goal,centers,R)
@@ -144,13 +164,6 @@ for z=centers.'
     t=min(t,max(0,(-b+sqrt(max(0,b^2+aa*slack)))/aa));
 end
 q=origin+max(0,t-1e-9)*v;
-end
-
-function value=routeLowerBound(start,points)
-value=0; p=start;
-while ~isempty(points)
-    [d,j]=min(vecnorm(points-p,2,2)); value=value+d; p=points(j,:); points(j,:)=[];
-end
 end
 
 function [state,trace]=localize(state,simulator,ch,cfg)
