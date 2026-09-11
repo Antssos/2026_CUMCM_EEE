@@ -1,0 +1,91 @@
+{
+  "scheme": "Journal Calm / 期刊克制",
+  "knowledge_base": "E:\\CodeX工作空间\\数学建模大赛2026【正式比赛大工作区】\\2026-Luna自动化工作区【模板文件】\\L0 基础性文件\\科研绘图知识库【Python】",
+  "figure_count": 9,
+  "q2_candidate_count": 90,
+  "q2_shortlist_count": 10,
+  "q2_final_point_local_m": [
+    823.47622835874,
+    574.452046485631
+  ],
+  "q2_final_geometry_bounds_m": [
+    111.03169279222313,
+    111.93547562720236,
+    55.51584639611156,
+    55.96773781360118
+  ],
+  "figures": [
+    {
+      "figure_id": "q1_01_bearing_halfplanes",
+      "title": "有界示向误差的半平面表示及多测点交会",
+      "png": "figures\\generated\\q1_01_bearing_halfplanes.png",
+      "pdf": "figures\\generated\\q1_01_bearing_halfplanes.pdf",
+      "png_sha256": "0a52a50d847c253b7b59c1ba3e296818599ab9ef98d6c8b231b9168ad4d32748",
+      "png_bytes": 441071
+    },
+    {
+      "figure_id": "q1_02_numeric_localization_inset",
+      "title": "三测点算例的交会定位结果及直径圆判定",
+      "png": "figures\\generated\\q1_02_numeric_localization_inset.png",
+      "pdf": "figures\\generated\\q1_02_numeric_localization_inset.pdf",
+      "png_sha256": "ec7e32800dd349ab4ae144c42e75d62e1fa38b85ee7393c749902cdb595e2836",
+      "png_bytes": 476319
+    },
+    {
+      "figure_id": "q1_03_diameter_circle_counterexample",
+      "title": "定位区域直径圆的覆盖条件及非普遍性",
+      "png": "figures\\generated\\q1_03_diameter_circle_counterexample.png",
+      "pdf": "figures\\generated\\q1_03_diameter_circle_counterexample.pdf",
+      "png_sha256": "5d05f2074479243ba2119d322cf54c635e20c19e3d57249a7a010233039da40f",
+      "png_bytes": 335662
+    },
+    {
+      "figure_id": "q1_A_geometry_edge_cases",
+      "title": "示向半平面交的四类几何状态",
+      "png": "figures\\generated\\q1_A_geometry_edge_cases.png",
+      "pdf": "figures\\generated\\q1_A_geometry_edge_cases.pdf",
+      "png_sha256": "a2cb3d2f099fc7f74a1879098eef956aed98ada93640eda4319b84063d13970f",
+      "png_bytes": 210878
+    },
+    {
+      "figure_id": "q2_01_safe_candidate_region",
+      "title": "第一次示向后的扇环先验、保证接收域及可行区域",
+      "png": "figures\\generated\\q2_01_safe_candidate_region.png",
+      "pdf": "figures\\generated\\q2_01_safe_candidate_region.pdf",
+      "png_sha256": "027a00e839d25dc280dca61695b8d9fc4ec798adddb11ac9b666150126cc0699",
+      "png_bytes": 342937
+    },
+    {
+      "figure_id": "q2_02_angle_distance_tradeoff",
+      "title": "交会角与观测距离对二次定位质量的共同作用",
+      "png": "figures\\generated\\q2_02_angle_distance_tradeoff.png",
+      "pdf": "figures\\generated\\q2_02_angle_distance_tradeoff.pdf",
+      "png_sha256": "e22b0d509e3f35895de6f93d07a9523ecbf692edce4426e0fcbad93c61780e91",
+      "png_bytes": 366436
+    },
+    {
+      "figure_id": "q2_03_two_stage_candidate_selection",
+      "title": "保证接收域内第二检测点的两阶段鲁棒筛选",
+      "png": "figures\\generated\\q2_03_two_stage_candidate_selection.png",
+      "pdf": "figures\\generated\\q2_03_two_stage_candidate_selection.pdf",
+      "png_sha256": "c711c5aee84bb9a535018dca41a1bf7f9aa290071389d7105a4a988060fe759a",
+      "png_bytes": 546002
+    },
+    {
+      "figure_id": "q2_04_certified_bounds_comparison",
+      "title": "不同第二检测点方案的最坏直径与 MEC 认证区间",
+      "png": "figures\\generated\\q2_04_certified_bounds_comparison.png",
+      "pdf": "figures\\generated\\q2_04_certified_bounds_comparison.pdf",
+      "png_sha256": "5735a3f848152b6d461c72acc01ec35e300d0a824b1e197095c116aea7692d4f",
+      "png_bytes": 208103
+    },
+    {
+      "figure_id": "q2_A_inner_outer_certificate",
+      "title": "连续未来播报角下定位指标内外包界的构造",
+      "png": "figures\\generated\\q2_A_inner_outer_certificate.png",
+      "pdf": "figures\\generated\\q2_A_inner_outer_certificate.pdf",
+      "png_sha256": "c7f033862cd2ead53c4495550742b65cf0ab4144312b3f034accc53fb9efdcc8",
+      "png_bytes": 317432
+    }
+  ]
+}
