@@ -282,14 +282,16 @@ while state.Status=="FOUND"
         [~,order]=sort(cost);
     else, [~,order]=sort(vecnorm(probes-simulator.Robot.Position,2,2)); end
     positive=false;
+    directionOnly=~isempty(state.Branches)&&isfield(state.JointMeta,"Active")&& ...
+        state.JointMeta.Active&&isfield(state.JointMeta,"OmniPossible")&& ...
+        ~state.JointMeta.OmniPossible;
     for i=order(:).'
-        if state.DirectedCertified&&q4JointFeasibleSet("shadow",probes(i,:),state.Branches)
+        if directionOnly&&q4JointFeasibleSet("shadow",probes(i,:),state.Branches)
             type="no_signal"; state.InferredShadowCount=state.InferredShadowCount+1;
         else
             [state,type]=measure(state,simulator,probes(i,:),ch,cfg);
         end
         if type~="no_signal", positive=true; break; end
-        state.DirectedCertified=true;
     end
     oldWidth=width; state.PairRounds=state.PairRounds+1;
     if ~positive
