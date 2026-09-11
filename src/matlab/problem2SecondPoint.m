@@ -1,5 +1,12 @@
 function result = problem2SecondPoint(figureFile, resultFile)
-%PROBLEM2SECONDPOINT 标准局部情形下的第二检测点 minimax 优化。
+%PROBLEM2SECONDPOINT 连续近似优化后用几何MEC上下界复评第二检测点。
+
+persistent cachedResult
+useCache = nargin == 0;
+if useCache && ~isempty(cachedResult)
+    result = cachedResult;
+    return
+end
 
 if nargin < 1
     figureFile = "";
@@ -35,31 +42,69 @@ angleMetrics = candidateMetrics(anglePoint, validationGrid, epsDeg, centers, rad
 optimalMetrics = candidateMetrics(optimalPoint, validationGrid, epsDeg, centers, radii);
 baselineMetrics = candidateMetrics(baselinePoint, validationGrid, epsDeg, centers, radii);
 
+% 只在近似最优点邻域生成短名单，再用真实交会多边形的MEC复评。
+[dx, dy] = ndgrid(-40:20:40);
+candidates = unique([optimalPoint.' + [dx(:), dy(:)]; ...
+    anglePoint.'; baselinePoint.'], "rows");
+feasible = candidates(:,2) >= 0;
+for k = 1:size(candidates,1)
+    feasible(k) = feasible(k) && max(activeConstraints( ...
+        candidates(k,:).', centers, radii)) <= 1e-7;
+end
+candidates = candidates(feasible,:);
+
+coarseBounds = localizationMecBounds(candidates,epsDeg,0.25);
+coarseUpper = coarseBounds(:,2);
+[~, order] = sort(coarseUpper);
+shortlist = candidates(order(1:min(5,numel(order))),:);
+
+fineBounds = localizationMecBounds(shortlist,epsDeg,0.05);
+[~, best] = min(fineBounds(:,2));
+geometricPoint = shortlist(best,:).';
+geometricBounds = fineBounds(best,:);
+geometricMetrics = candidateMetrics(geometricPoint, validationGrid, epsDeg, centers, radii);
+
+referencePoints = [anglePoint, optimalPoint, baselinePoint];
+referenceBounds = localizationMecBounds(referencePoints.',epsDeg,0.05);
+
 result.anglePoint = anglePoint;
 result.optimalPoint = optimalPoint;
 result.baselinePoint = baselinePoint;
+result.geometricPoint = geometricPoint;
 result.angleMetrics = angleMetrics;
 result.optimalMetrics = optimalMetrics;
 result.baselineMetrics = baselineMetrics;
+result.geometricMetrics = geometricMetrics;
+result.geometricMecBounds = geometricBounds;
+result.referenceMecBounds = referenceBounds;
+result.mecAngleStepDeg = 0.05;
+result.mecShortlistSize = size(shortlist,1);
 result.angleExitflag = angleExitflag;
 result.errorExitflag = errorExitflag;
 result.angleIterations = angleOutput.iterations;
 result.errorIterations = errorOutput.iterations;
 
 if strlength(resultFile) > 0
-    names = ["最大最坏交会角"; "minimax定位误差"; "工程基准"];
-    points = [anglePoint.'; optimalPoint.'; baselinePoint.'];
-    metrics = [angleMetrics; optimalMetrics; baselineMetrics];
+    names = ["最大最坏交会角"; "近似minimax"; "工程基准"; "MEC复评"];
+    points = [anglePoint.'; optimalPoint.'; baselinePoint.'; geometricPoint.'];
+    metrics = [angleMetrics; optimalMetrics; baselineMetrics; geometricMetrics];
+    mecBounds = [referenceBounds; geometricBounds];
     output = table(names, points(:,1), points(:,2), ...
-        [metrics.minAngle].', [metrics.worstError].', [metrics.maxConstraint].', ...
+        [metrics.minAngle].', [metrics.worstError].', mecBounds(:,1), mecBounds(:,2), ...
+        [metrics.maxConstraint].', ...
         VariableNames=["方案","局部x_m","局部y_m","最坏交会角_deg", ...
-        "最坏定位尺度_m","最大约束违反_m"]);
+        "近似最坏定位尺度_m","最坏MEC半径下界_m","最坏MEC半径上界_m", ...
+        "最大约束违反_m"]);
     writetable(output, resultFile);
 end
 
 if strlength(figureFile) > 0
     drawVisualization(figureFile, centers, radii, sourceGrid, ...
-        anglePoint, optimalPoint, baselinePoint, epsDeg);
+        anglePoint, optimalPoint, baselinePoint, geometricPoint, epsDeg);
+end
+
+if useCache
+    cachedResult = result;
 end
 end
 
@@ -109,7 +154,7 @@ end
 
 
 function drawVisualization(fileName, centers, radii, sourceGrid, ...
-    anglePoint, optimalPoint, baselinePoint, epsDeg)
+    anglePoint, optimalPoint, baselinePoint, geometricPoint, epsDeg)
 
 fig = figure("Visible", "off", "Color", "w", "Position", [80, 80, 1500, 680]);
 theme(fig, "light");
@@ -153,6 +198,7 @@ hS1 = plot(0, 0, "o", "MarkerFaceColor", [0.45, 0.25, 0.70], ...
 hAngle = plotPair(anglePoint, "^", [0.10, 0.55, 0.20]);
 hOptimal = plotPair(optimalPoint, "p", [0.85, 0.15, 0.15]);
 hBaseline = plotPair(baselinePoint, "s", [0.15, 0.15, 0.15]);
+hGeometric = plotPair(geometricPoint, "d", [0.05, 0.55, 0.70]);
 axis equal;
 xlim([-250, 1150]);
 ylim([-1050, 1050]);
@@ -160,9 +206,10 @@ grid on;
 xlabel("沿首次示向方向 / m");
 ylabel("垂直首次示向方向 / m");
 title("梯度保证接收域与第二检测点");
-legend([hBoundary, hActive, hS1, hAngle, hOptimal, hBaseline], ...
+legend([hBoundary, hActive, hS1, hAngle, hOptimal, hBaseline, hGeometric], ...
     ["保证接收域边界", "活跃圆", "首次检测点", "最大交会角点", ...
-    "minimax点", "工程基准点"], "Location", "southoutside", "NumColumns", 3);
+    "近似minimax点", "工程基准点", "MEC复评点"], ...
+    "Location", "southoutside", "NumColumns", 4);
 
 ax2 = nexttile(layout);
 set(ax2, "Color", "w", "XColor", [0.15, 0.15, 0.15], ...
@@ -192,6 +239,8 @@ plot(optimalPoint(1), optimalPoint(2), "p", "MarkerSize", 12, ...
     "MarkerFaceColor", [0.85, 0.15, 0.15], "MarkerEdgeColor", "w");
 plot(baselinePoint(1), baselinePoint(2), "s", "MarkerSize", 8, ...
     "MarkerFaceColor", [0.15, 0.15, 0.15], "MarkerEdgeColor", "w");
+plot(geometricPoint(1), geometricPoint(2), "d", "MarkerSize", 9, ...
+    "MarkerFaceColor", [0.05, 0.55, 0.70], "MarkerEdgeColor", "w");
 text(optimalPoint(1)-230, optimalPoint(2)-35, ...
     sprintf("minimax (%.1f, %.1f)", optimalPoint(1), optimalPoint(2)), ...
     "Color", "w", "FontWeight", "bold");

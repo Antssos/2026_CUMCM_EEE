@@ -7,6 +7,12 @@ if nargin < 3
     errorDeg = 1;
 end
 
+validateattributes(detectionPoints, {'double'}, {'2d', 'ncols', 2, 'finite'});
+validateattributes(bearings, {'double'}, ...
+    {'vector', 'numel', size(detectionPoints,1), 'finite'});
+validateattributes(errorDeg, {'double'}, {'scalar', 'finite', 'positive', '<', 90});
+bearings = bearings(:);
+
 [A, b] = bearingHalfplanes(detectionPoints, bearings, errorDeg);
 
 normalAngles = sort(mod(atan2(A(:, 2), A(:, 1)), 2*pi));
@@ -32,9 +38,13 @@ for i = 1:size(A, 1)-1
 end
 
 candidates = unique(candidates, "rows");
+if isempty(candidates)
+    error("problem1Localization:Empty", ...
+        "示向约束没有公共交集，请检查观测值和误差界。");
+end
 if size(candidates, 1) < 3
     error("problem1Localization:Degenerate", ...
-        "定位区域为空或退化，不能形成二维多边形。");
+        "定位区域退化为点或线段，不能形成二维多边形。");
 end
 
 hullIndex = convhull(candidates(:, 1), candidates(:, 2));
@@ -56,8 +66,9 @@ circleRadius = diameter / 2;
 vertexRadii = hypot(vertices(:, 1) - circleCenter(1), ...
     vertices(:, 2) - circleCenter(2));
 maximumCircleExcess = max(0, max(vertexRadii) - circleRadius);
-[mecCenter, mecRadius, mecSupportIndices] = minimumEnclosingCircle(vertices);
+[mecCenter, mecRadius, mecSupportIndices] = minimumEnclosingCircle2D(vertices);
 
+result.status = "bounded";
 result.vertices = vertices;
 result.diameter = diameter;
 result.diameterPair = diameterPair;
@@ -86,54 +97,4 @@ for k = 1:n
     A(2*k, :) = [-sin(high), cos(high)];
     b(2*k-1:2*k) = A(2*k-1:2*k, :) * points(k, :).';
 end
-end
-
-
-function [center, radius, supportIndices] = minimumEnclosingCircle(points)
-n = size(points, 1);
-scale = max(1, max(abs(points), [], "all"));
-tol = 1e-10 * scale;
-center = [nan, nan];
-radius = inf;
-supportIndices = zeros(1, 0);
-
-for i = 1:n
-    updateCircle(points(i, :), 0, i);
-end
-
-for i = 1:n-1
-    for j = i+1:n
-        candidateCenter = (points(i, :) + points(j, :)) / 2;
-        candidateRadius = norm(points(i, :) - candidateCenter);
-        updateCircle(candidateCenter, candidateRadius, [i, j]);
-    end
-end
-
-for i = 1:n-2
-    for j = i+1:n-1
-        for k = j+1:n
-            a = points(i, :);
-            b = points(j, :);
-            c = points(k, :);
-            M = 2 * [b-a; c-a];
-            if abs(det(M)) <= 1e-12 * max(1, norm(M, "fro")^2)
-                continue
-            end
-            rhs = [dot(b, b)-dot(a, a); dot(c, c)-dot(a, a)];
-            candidateCenter = (M \ rhs).';
-            candidateRadius = norm(a - candidateCenter);
-            updateCircle(candidateCenter, candidateRadius, [i, j, k]);
-        end
-    end
-end
-
-    function updateCircle(candidateCenter, candidateRadius, candidateSupport)
-        distances = hypot(points(:, 1)-candidateCenter(1), ...
-            points(:, 2)-candidateCenter(2));
-        if all(distances <= candidateRadius + tol) && candidateRadius < radius - tol
-            center = candidateCenter;
-            radius = candidateRadius;
-            supportIndices = candidateSupport;
-        end
-    end
 end
