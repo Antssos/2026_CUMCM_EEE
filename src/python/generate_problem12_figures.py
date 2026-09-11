@@ -571,7 +571,7 @@ def q1_03_diameter_circle_counterexample(counterexample: dict, output_dir: Path)
     ax.text(
         0.03,
         0.04,
-        rf"$D={diameter:.6f}\ \mathrm{{m}}$，$D/2={radius:.6f}\ \mathrm{{m}}$\n"
+        rf"$D={diameter:.6f}\ \mathrm{{m}}$，$D/2={radius:.6f}\ \mathrm{{m}}$" "\n"
         rf"$E={maximum_excess:.6f}\ \mathrm{{m}}>0$",
         transform=ax.transAxes,
         fontsize=9.2,
