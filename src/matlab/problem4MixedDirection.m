@@ -8,8 +8,8 @@ if nargin<5, scenario=[]; end
 cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
     CellSide=50,ClearRadius=19.9,Beta=.7,Gain=60,Movable=true,MoveCandidates=1, ...
     RouteMode="wide",RouteDiscount=1,OpticalRadius=50,OpticalAttempts=1, ...
-    ProbeFraction=.35,ShareSine=0,DeferRadius=350,BinsDeg=3,Speed=5, ...
-    MaxSourceCount=16,CenterProbeRadius=999.9,CenterProbeAttempts=0);
+    ProbeFraction=.35,ShareSine=0,DeferRadius=410,BinsDeg=3,Speed=5, ...
+    MaxSourceCount=16,FallbackWidth=20,CenterProbeRadius=999.9,CenterProbeAttempts=0);
 [cells,anchors]=coverageGeometry(cfg); [intervals,missing]=emptyCoverage(cells);
 if nargin<6||isempty(simulator)
     if isempty(scenario), simulator=problem4OfflineSimulator(seed,sourceCount,cfg);
@@ -317,7 +317,7 @@ while state.Status=="FOUND"
         continue
     end
     [anchor,u,v,bounds]=bestFrame(state); width=bounds(2)-bounds(1);
-    if width<=20
+    if width<=cfg.FallbackWidth
         points=opticalCover(anchor,u,v,bounds,cfg.ClearRadius); state.ClearGridCount=size(points,1);
         state.ClearGridWorstDistance=cfg.ClearRadius;
         [~,order]=sort(vecnorm(points-simulator.Robot.Position,2,2));
