@@ -1,4 +1,4 @@
-"""Launch ten Q3 practice rounds at a fixed 22-second interval.
+"""Launch ten Q3 practice rounds at a fixed interval.
 
 The AHK script itself performs one complete practice round and exits.
 This launcher only schedules starts; CSV writing remains the responsibility
@@ -13,7 +13,7 @@ import time
 from prepare_sim_csv import prepare_csv
 
 
-INTERVAL_SECONDS = 22
+INTERVAL_SECONDS = 11.5
 RUN_COUNT = 10
 
 

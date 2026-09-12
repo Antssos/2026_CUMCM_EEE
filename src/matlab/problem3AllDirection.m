@@ -5,10 +5,10 @@ if nargin<2, resultFile=""; end
 if nargin<3, seed=20260911; end
 if nargin<4, sourceCount=12; end
 cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
-    CellSide=100,ClearRadius=19.9,Beta=.8,Gain=120,Movable=true, ...
+    CellSide=100,ClearRadius=19.9,GainArea=5e5,Beta=.8,Movable=true, ...
     RouteMode="multistart",RouteDiscount=1,OpticalRadius=80, ...
     OpticalAttempts=2,ShareSine=.12,ProjectedClear=true,AnchorRadius=1300, ...
-    Speed=5,MaxSourceCount=16);
+    Speed=5,MinSourceCount=10,MaxSourceCount=16);
 if nargin>=6 && ~isempty(cfgOverride)
     names=fieldnames(cfgOverride);
     for k=1:numel(names), cfg.(names{k})=cfgOverride.(names{k}); end
@@ -41,8 +41,8 @@ while true
         [states(id),new]=localize(states(id),simulator,id,cfg);
         contractions=[contractions,new]; %#ok<AGROW>
         p=simulator.Robot.Position;
-        gain=sum(missing&distanceMatrix(cells,p)<=1000-cfg.CellSide/sqrt(2)-1e-5);
-        if needSearch&&gain>=cfg.Gain
+        gainArea=cfg.CellSide^2*sum(missing&distanceMatrix(cells,p)<=1000-cfg.CellSide/sqrt(2)-1e-5);
+        if needSearch&&gainArea>=cfg.GainArea
             [states,missing]=scanStation(states,simulator,p,missing,cells,cfg);
             searchPoints(end+1,:)=p;
         end
@@ -54,17 +54,24 @@ while true
         break
     end
 end
-completionCertified=maxSourceCountReached||~any(missing)|| ...
+coverageCertified=~any(missing);
+completionCertified=maxSourceCountReached||coverageCertified|| ...
     ~any([states.Status]=="UNKNOWN");
 for ch=find([states.Status]=="UNKNOWN"), states(ch).Status="ABSENT"; end
 for ch=find([states.Status]=="FOUND")
-    [states(ch),new]=localize(states(ch),simulator,ch,cfg);
-    contractions=[contractions,new]; %#ok<AGROW>
+    while states(ch).Status=="FOUND"
+        [states(ch),new]=localize(states(ch),simulator,ch,cfg);
+        contractions=[contractions,new]; %#ok<AGROW>
+    end
 end
 cleared=sum([states.Status]=="CLEARED"); robot=simulator.Robot;
 if cleared>=cfg.MaxSourceCount, maxSourceCountReached=true; completionCertified=true; end
+completionCertified=completionCertified&&cleared>=cfg.MinSourceCount&& ...
+    ~any([states.Status]=="FOUND")&&~any([states.Status]=="UNRESOLVED");
 if maxSourceCountReached
     completionReason="source_count_upper_bound";
+elseif cleared<cfg.MinSourceCount
+    completionReason="below_source_count_lower_bound";
 elseif ~any(missing)
     completionReason="coverage_certificate";
 else
@@ -91,8 +98,9 @@ end
 
 function [cells,anchors]=coverageGeometry(cfg)
 s=cfg.CellSide; cells=zeros(0,2);
-for i=0:35
-    for j=0:35
+gridCount=ceil(2*cfg.TargetRadius/s);
+for i=0:gridCount-1
+    for j=0:gridCount-1
         lo=[-1800+i*s,-1800+j*s]; hi=lo+s;
         d=max([lo;zeros(1,2);-hi],[],1);
         if dot(d,d)>cfg.TargetRadius^2, continue; end
@@ -155,8 +163,8 @@ for candidate=anchorIds
     end
     taskIndex=find(anchorIds==candidate,1); goals=current;
     if ~isempty(targets)
-        [~,j]=min(vecnorm(vertcat(states(targets).MecCenter)-anchors(candidate,:),2,2));
-        target=states(targets(j)).MecCenter; goals=[goals;target;(current+target)/2]; %#ok<AGROW>
+        targetPoints=targetCenters(states,targets);
+        goals=[goals;targetPoints;(current+targetPoints)/2]; %#ok<AGROW>
     end
     successor=find(base==taskIndex,1)+1;
     if successor<=numel(base), goals=[goals;points(base(successor),:)]; end %#ok<AGROW>

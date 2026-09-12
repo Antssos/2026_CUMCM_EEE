@@ -1,6 +1,6 @@
 % Q3 单轮演练/离线入口。AHK 已先点击问题3演练按钮。
 offlineSet = 0;                 % 0=2026本机演练，1=离线仿真
-algorithmVersion = "q3_v2_compact_anchors";
+algorithmVersion = "q3_v19_global_anchor_projection";
 projectRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 addpath(fullfile(projectRoot,"src","matlab"));
 addpath(fullfile(projectRoot,"simulation","automation","support"));
@@ -24,7 +24,11 @@ folder = fullfile(projectRoot,"simulation","automation","csv");
 if ~isfolder(folder), mkdir(folder); end
 file = fullfile(folder,"problem"+question+".csv");
 robot = result.Robot;
-if result.ClearedCount > 0, averageTime = robot.VirtualTime/result.ClearedCount; else, averageTime = nan; end
+if result.CompletionCertified && result.ClearedCount >= 10
+    averageTime = robot.VirtualTime/result.ClearedCount;
+else
+    averageTime = nan;
+end
 recentAverage = averageTime;
 if isfile(file)
     old = readtable(file,TextType="string");
