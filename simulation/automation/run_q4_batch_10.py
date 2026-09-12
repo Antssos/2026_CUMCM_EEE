@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import time
 
+from prepare_sim_csv import prepare_csv
+
 
 INTERVAL_SECONDS = 15.5
 RUN_COUNT = 10
@@ -35,6 +37,7 @@ def main() -> None:
         raise FileNotFoundError(f"找不到脚本：{ahk_script}")
 
     ahk_exe = find_autohotkey()
+    prepare_csv(automation_dir, 4)
     print(f"脚本：{ahk_script}")
     print(f"间隔：{INTERVAL_SECONDS}s；次数：{RUN_COUNT}")
 

@@ -22,7 +22,7 @@ appendCsv(result,mode,runDirectory,projectRoot,3,algorithmVersion);
 function file = appendCsv(result,mode,runDirectory,projectRoot,question,algorithmVersion)
 folder = fullfile(projectRoot,"simulation","automation","csv");
 if ~isfolder(folder), mkdir(folder); end
-file = fullfile(folder,"problem"+question+"_"+algorithmVersion+".csv");
+file = fullfile(folder,"problem"+question+".csv");
 robot = result.Robot;
 if result.ClearedCount > 0, averageTime = robot.VirtualTime/result.ClearedCount; else, averageTime = nan; end
 recentAverage = averageTime;
