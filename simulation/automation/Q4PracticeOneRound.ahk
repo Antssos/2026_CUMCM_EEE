@@ -18,14 +18,14 @@ Config := {
     MatlabWorkingDir: ".src\matlab",
 
     ; All coordinates are TARGET WINDOW CLIENT coordinates. Fill with F8.
-    StartQ4: {X: 1169, Y: 1099},          ; "开始问题4演练测试"
+    StartQ4: {X: 1169, Y: 1199},          ; "开始问题4演练测试"
     Confirm: {X: 1067, Y: 1372},          ; completion dialog "确认"
-    ReturnPractice: {X: 1379, Y: 573},   ; "返回演练测试"
+    ReturnPractice: {X: 1379, Y: 655},   ; "返回演练测试"
 
     ; The mouse is moved onto Confirm before polling, so its hover color becomes
     ; a reliable positive feature together with stable popup/background pixels.
     DialogPixels: [
-        {X: 1067, Y: 1372, Color: 0x0E594C}, ; 确认按钮悬停绿色
+        {X: 1063, Y: 1350, Color: 0x0E594C}, ; 确认按钮悬停绿色
         {X: 1104, Y: 1063, Color: 0xFFFFFF}, ; 弹窗正文白色
         {X: 947, Y: 1354, Color: 0xF8F9FA},  ; 弹窗底部浅色
         {X: 281, Y: 1308, Color: 0x8E9395}   ; 外围灰色遮罩
@@ -35,7 +35,7 @@ Config := {
     PollPeriodMs: 1,                    ; high-frequency completion polling
     DialogTimeoutMs: 5000,              ; allow slower simulator dialog rendering
     ActivateTimeoutMs: 2000,
-    StartToMatlabDelayMs: 1200,             ; start MATLAB immediately after entry
+    StartToMatlabDelayMs: 2000,             ; start MATLAB immediately after entry
     PostMatlabDelay: 0,                 ; normally 0; polling handles rendering
     ConfirmHoverDelayMs: 100,           ; allow hover/click target to stabilize
     AfterConfirmDelayMs: 20
@@ -126,8 +126,8 @@ RunMatlabAsync() {
 
 ClickConfirmUntilFixedReturn(roundStartedAt) {
     global CompletionHandled
-    clickFrom := roundStartedAt + 14000
-    returnAt := roundStartedAt + 15000
+    clickFrom := roundStartedAt + 16000
+    returnAt := roundStartedAt + 16500
 
     while A_TickCount < clickFrom
         Sleep Min(50, clickFrom - A_TickCount)

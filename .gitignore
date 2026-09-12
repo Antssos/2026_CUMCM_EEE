@@ -87,3 +87,5 @@ simulation/automation/history/
 simulation/automation/**/__pycache__/
 simulation/Jammers-simulator-full/
 .matlab_pref_q12/
+.codex_tools/
+tools/
