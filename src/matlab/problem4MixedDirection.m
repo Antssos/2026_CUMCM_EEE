@@ -6,7 +6,7 @@ if nargin<3, seed=20260911; end
 if nargin<4, sourceCount=12; end
 if nargin<5, scenario=[]; end
 cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
-    CellSide=50,ClearRadius=19.9,Beta=.7,Gain=60,Movable=true,MoveCandidates=1, ...
+    CellSide=50,ClearRadius=19.9,Beta=.7,Gain=100,Movable=true,MoveCandidates=1, ...
     RouteMode="wide",RouteDiscount=1,OpticalRadius=50,OpticalAttempts=1, ...
     ProbeFraction=.35,ShareSine=0,DeferRadius=400,BinsDeg=3,Speed=5, ...
     MaxSourceCount=16,CenterProbeRadius=999.9,CenterProbeAttempts=0);
@@ -75,6 +75,8 @@ else
     completionReason="all_channels_resolved";
 end
 [reportedCount,directionalCount,rate,safePassed]=truthMetrics(simulator,states,sourceCount,cleared);
+completionCertified=completionCertified&&reportedCount>=10&& ...
+    cleared==reportedCount&&sum([states.Status]=="UNRESOLVED")==0;
 result=struct(Seed=seed,SourceCount=reportedCount,DirectionalCount=directionalCount, ...
     ClearedCount=cleared,ClearRate=rate,GroundTruthAvailable=simulator.HasGroundTruth, ...
     QuickRouteLength=pathLength(searchPoints(1:min(7,end),:)), ...
@@ -446,7 +448,10 @@ end
 end
 
 function [count,directional,rate,passed]=truthMetrics(simulator,states,sourceCount,cleared)
-if ~simulator.HasGroundTruth, count=nan; directional=nan; rate=nan; passed=nan; return; end
+if ~simulator.HasGroundTruth
+    count=sum([states.Status]=="CLEARED"|[states.Status]=="UNRESOLVED");
+    directional=nan; rate=cleared/max(count,1); passed=nan; return
+end
 ok=true(20,1);
 for ch=find(simulator.SourceExists).'
     P=states(ch).SafePolygon; g=simulator.SourcePosition(ch,:);
