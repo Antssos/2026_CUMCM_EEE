@@ -31,7 +31,7 @@ from vtime.policy import run_q3, run_q4  # noqa: E402
 ENDPOINT = "http://127.0.0.1:2026"
 CSV_ROOT = PROJECT_ROOT / "simulation" / "automation" / "csv"
 CSV_FIELDS = [
-    "run_time", "avg_time_per_source_s", "recent30_avg_time_per_source_s",
+    "run_time", "avg_time_per_source_s", "table_avg_time_per_source_s",
     "mode", "seed", "source_count", "cleared_count", "clear_rate",
     "completion_certified", "unresolved_count", "safe_containment_passed",
     "virtual_time_s", "distance_m", "measure_count", "clear_count",
@@ -109,15 +109,19 @@ def _append_simulation_csv(question: int, result: dict, robot: RobotClient,
     if path.exists():
         with path.open(encoding="utf-8-sig", newline="") as handle:
             previous = list(csv.DictReader(handle))
-    recent = []
-    for old in previous[-29:]:
+    table_values = []
+    for old in previous:
         try:
             value = float(old.get("avg_time_per_source_s", "nan"))
             if not math.isnan(value):
-                recent.append(value)
+                table_values.append(value)
         except ValueError:
             pass
-    recent_average = sum(recent + [average]) / (len(recent) + 1)
+    if not math.isnan(average):
+        table_values.append(average)
+    table_average = (
+        sum(table_values) / len(table_values) if table_values else math.nan
+    )
 
     position = (0.0, 0.0)
     distance = 0.0
@@ -141,7 +145,7 @@ def _append_simulation_csv(question: int, result: dict, robot: RobotClient,
     row = {
         "run_time": now.strftime("%Y-%m-%d %H:%M:%S.") + f"{now.microsecond // 1000:03d}",
         "avg_time_per_source_s": average,
-        "recent30_avg_time_per_source_s": recent_average,
+        "table_avg_time_per_source_s": table_average,
         "mode": "online",
         "seed": "NaN",
         "source_count": "NaN",

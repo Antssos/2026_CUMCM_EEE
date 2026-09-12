@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 CSV_HEADER = (
-    "run_time,algorithm_version,avg_time_per_source_s,recent30_avg_time_per_source_s,"
+    "run_time,algorithm_version,avg_time_per_source_s,table_avg_time_per_source_s,"
     "mode,seed,source_count,cleared_count,clear_rate,completion_certified,"
     "unresolved_count,safe_containment_passed,virtual_time_s,distance_m,measure_count,"
     "clear_count,failed_clear_count,run_directory\n"

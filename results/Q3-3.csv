@@ -1,0 +1,4 @@
+run_time,algorithm_version,avg_time_per_source_s,recent30_avg_time_per_source_s,mode,seed,source_count,cleared_count,clear_rate,completion_certified,unresolved_count,safe_containment_passed,virtual_time_s,distance_m,measure_count,clear_count,failed_clear_count,run_directory
+2026-09-12 22:23:35.763,q3_v19_global_anchor_projection,267.153076363636,257.215367082475,online,20260911,NaN,11,NaN,1,0,NaN,2938.68384,9803.4191816457,156,11,1,results\generated\plaintext_logs\q3-20260912_222334_376
+2026-09-12 22:26:47.813,q3_v19_global_anchor_projection,291.130765181818,257.048907265202,online,20260911,NaN,11,NaN,1,0,NaN,3202.438417,10447.1920832538,179,11,3,results\generated\plaintext_logs\q3-20260912_222646_434
+2026-09-12 22:27:58.147,q3_v19_global_anchor_projection,250.132415166667,257.976607292186,online,20260911,NaN,12,NaN,1,0,NaN,3001.588982,10077.9449200445,157,12,2,results\generated\plaintext_logs\q3-20260912_222757_002
