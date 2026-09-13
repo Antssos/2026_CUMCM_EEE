@@ -1,14 +1,16 @@
-function bounds = localizationMecBounds(secondPoints, errorDeg, angleStepDeg)
+function [bounds, details] = localizationMecBounds( ...
+    secondPoints, errorDeg, angleStepDeg, priorArcSteps)
 %LOCALIZATIONMECBOUNDS 连续第二次示向度下最坏MEC半径的内外包界。
-%   BOUNDS(:,1:2) 分别为MEC半径下界和上界；每行对应一个第二
-%   检测点。该函数保留原有公开接口，统一的直径与MEC评价由
-%   LOCALIZATIONGEOMETRYBOUNDS 实现。
+% 每行返回[最坏MEC半径下界,最坏MEC半径上界]。
 arguments
     secondPoints (:,2) double {mustBeFinite}
     errorDeg (1,1) double {mustBePositive,mustBeLessThan(errorDeg,90)} = 1
-    angleStepDeg (1,1) double {mustBePositive,mustBeLessThanOrEqual(angleStepDeg,5)} = 0.05
+    angleStepDeg (1,1) double ...
+        {mustBePositive,mustBeLessThanOrEqual(angleStepDeg,5)} = 0.05
+    priorArcSteps (1,1) double ...
+        {mustBeInteger,mustBeGreaterThanOrEqual(priorArcSteps,8), ...
+        mustBeLessThanOrEqual(priorArcSteps,512)} = 32
 end
-% 保留历史调用者依赖的错误标识符。
 [clearance, minimumSeparation, separationTolerance] = ...
     problem2FirstPriorClearance(secondPoints,errorDeg);
 invalidRows = find(clearance <= minimumSeparation + separationTolerance);
@@ -18,7 +20,112 @@ if ~isempty(invalidRows)
         "必须严格大于 %.9g m。", invalidRows(1), clearance(invalidRows(1)), ...
         minimumSeparation);
 end
-geometryBounds = localizationGeometryBounds( ...
-    secondPoints,errorDeg,angleStepDeg);
-bounds = geometryBounds(:,3:4);
+[outerPrior, innerPrior] = priorPolygons(1500,errorDeg,priorArcSteps);
+bounds = zeros(size(secondPoints,1),2);
+details = repmat(emptyDetails(),size(secondPoints,1),1);
+for row = 1:size(secondPoints,1)
+    [bounds(row,:),details(row)] = onePointBounds( ...
+        outerPrior,innerPrior,secondPoints(row,:),errorDeg,angleStepDeg, ...
+        priorArcSteps);
+end
+end
+function [bounds, details] = onePointBounds( ...
+    outerPrior,innerPrior,second,errorDeg,stepDeg,priorArcSteps)
+innerRange = possibleObservedBearingRange(innerPrior,second,errorDeg);
+outerRange = possibleObservedBearingRange(outerPrior,second,errorDeg);
+[lowerBearings, lowerStep] = makeBearingGrid(innerRange,stepDeg);
+[upperBearings, upperStep] = makeBearingGrid(outerRange,stepDeg);
+mecLower = 0;
+for bearing = lowerBearings
+    inner = clipBearing(innerPrior,second,bearing,errorDeg);
+    if isempty(inner)
+        continue
+    end
+    [~,radius] = minimumEnclosingCircle2D(inner);
+    mecLower = max(mecLower,radius);
+end
+mecUpper = 0;
+for bearing = upperBearings
+    outer = clipBearing( ...
+        outerPrior,second,bearing,errorDeg+upperStep/2);
+    if isempty(outer)
+        continue
+    end
+    [~,radius] = minimumEnclosingCircle2D(outer);
+    mecUpper = max(mecUpper,radius);
+end
+bounds = [mecLower,mecUpper];
+details.innerObservedBearingRangeDeg = innerRange;
+details.outerObservedBearingRangeDeg = outerRange;
+details.lowerGridStepDeg = lowerStep;
+details.upperGridStepDeg = upperStep;
+details.lowerGridCount = numel(lowerBearings);
+details.upperGridCount = numel(upperBearings);
+details.priorArcSteps = priorArcSteps;
+details.certificateWidth = mecUpper-mecLower;
+end
+function range = possibleObservedBearingRange(prior,second,errorDeg)
+direction = mean(prior,1)-second;
+reference = atan2d(direction(2),direction(1));
+raw = atan2d(prior(:,2)-second(2),prior(:,1)-second(1));
+unwrapped = reference + atan2d(sind(raw-reference),cosd(raw-reference));
+range = [min(unwrapped)-errorDeg,max(unwrapped)+errorDeg];
+end
+function [bearings, actualStep] = makeBearingGrid(range,requestedStep)
+width = range(2)-range(1);
+if width <= eps(max(1,max(abs(range))))
+    bearings = mean(range);
+    actualStep = 0;
+    return
+end
+count = ceil(width/requestedStep);
+actualStep = width/count;
+bearings = linspace(range(1),range(2),count+1);
+end
+function [outer,inner] = priorPolygons(maxRange,errorDeg,arcSteps)
+phi = deg2rad(linspace(-errorDeg,errorDeg,arcSteps+1));
+outer = [0,0; maxRange*cos(phi(1)),maxRange*sin(phi(1))];
+for k = 1:arcSteps
+    mid = (phi(k)+phi(k+1))/2;
+    radius = maxRange/cos((phi(k+1)-phi(k))/2);
+    outer(end+1,:) = radius*[cos(mid),sin(mid)]; %#ok<AGROW>
+end
+outer(end+1,:) = maxRange*[cos(phi(end)),sin(phi(end))];
+inner = [0,0; maxRange*cos(phi(:)),maxRange*sin(phi(:))];
+inner = clipHalfplane(inner,[-1,0],-5);
+end
+function poly = clipBearing(poly,station,bearing,errorDeg)
+low = deg2rad(bearing-errorDeg);
+high = deg2rad(bearing+errorDeg);
+A = [sin(low),-cos(low); -sin(high),cos(high)];
+b = A*station(:);
+poly = clipHalfplane(poly,A(1,:),b(1));
+poly = clipHalfplane(poly,A(2,:),b(2));
+end
+function out = clipHalfplane(poly,a,b)
+out = zeros(0,2);
+if isempty(poly), return, end
+p = poly(end,:);
+fp = dot(a,p)-b;
+for k = 1:size(poly,1)
+    q = poly(k,:);
+    fq = dot(a,q)-b;
+    if (fp <= 1e-9) ~= (fq <= 1e-9)
+        out(end+1,:) = p + fp/(fp-fq)*(q-p); %#ok<AGROW>
+    end
+    if fq <= 1e-9, out(end+1,:) = q; end %#ok<AGROW>
+    p = q;
+    fp = fq;
+end
+end
+function details = emptyDetails()
+details = struct( ...
+    "innerObservedBearingRangeDeg",[nan,nan], ...
+    "outerObservedBearingRangeDeg",[nan,nan], ...
+    "lowerGridStepDeg",nan, ...
+    "upperGridStepDeg",nan, ...
+    "lowerGridCount",0, ...
+    "upperGridCount",0, ...
+    "priorArcSteps",0, ...
+    "certificateWidth",nan);
 end

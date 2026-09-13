@@ -9,9 +9,9 @@
 
 题 2：problem2SecondPoint
       ├─ problem2FirstPriorClearance
-      ├─ localizationGeometryBounds
+      ├─ localizationMecBounds
       │   └─ minimumEnclosingCircle2D
-      └─ localizationMecBounds（兼容包装）
+      └─ localizationGeometryBounds（仅保留旧名称兼容入口）
 
 题 3：problem3AllDirection ── simulation/offline/problem3OfflineSimulator（默认离线模拟）
       │                       或 officialJammersClient（官方练习）
@@ -35,9 +35,9 @@
 | `problem1Localization.m` | 题 1：把每次示向及其误差转为两个半平面，求公共可行多边形，计算区域直径，并逐顶点判断直径圆能否覆盖该区域。 | 输入检测点 `n×2`、方位 `n×1`、误差；输出 `vertices`、`diameter`、`circleCenter`、`circleRadius`、`diameterCircleCovers` 等结构体字段。 |
 | `minimumEnclosingCircle2D.m` | 通用二维 MEC 求解器。枚举由 1、2、3 个点支撑的候选圆，保留覆盖全部输入点的最小圆。 | 输入有限的 `n×2` 点集；输出圆心、半径、支撑点下标。 |
 | `problem2FirstPriorClearance.m` | 题 2 的标准局部几何校验。精确计算第二检测点到首次先验扇环的最短距离。 | 返回到 (5\le r\le1500,\ |\phi|\le\varepsilon) 先验区域的距离及 5 m 严格分离阈值。 |
-| `localizationGeometryBounds.m` | 题 2 的统一鲁棒几何复核。把首次先验中的可能源方向连同未来第二次读数中心的 `±1°` 偏移映射为连续播报角区间，以内、外包先验多边形计算最坏直径和最坏 MEC 半径的下界/上界。 | 输入一个或多个、且距首次先验区域严格大于 5 m 的第二点；每行输出 `[直径下界, 直径上界, MEC下界, MEC上界]`，第二输出给出角度范围与网格证书。 |
-| `localizationMecBounds.m` | 兼容原有调用的 MEC 包装器，内部复用 `localizationGeometryBounds`。 | 每行仍输出 `[MEC下界, MEC上界]`；保留原错误标识符。 |
-| `problem2SecondPoint.m` | 题 2：先以最坏交会角和近似定位尺度产生互补种子，再对有限候选集按鲁棒直径上界初筛，最后按鲁棒 MEC 上界主选、直径上界次选。可选导出 CSV 表和 PNG 图。 | 返回四类候选点、近似指标、直径/MEC 界、候选数、网格精度及优化器状态；仅接受 `fminimax` 的成功退出状态和满足全部约束的点。 |
+| `localizationMecBounds.m` | 题 2 的鲁棒 MEC 证书计算器。把首次先验中的可能源方向与未来第二次读数误差映射为连续播报角区间，以内、外包先验多边形计算最坏 MEC 半径下界和上界。 | 输入一个或多个、且距首次先验区域严格大于 5 m 的第二点；每行输出 `[MEC下界, MEC上界]`，第二输出给出角度范围、网格规模、先验圆弧步数和证书宽度。 |
+| `localizationGeometryBounds.m` | 旧名称兼容入口；第二问已经取消直径评价。 | 直接转发到 `localizationMecBounds`，只返回两列 MEC 界。 |
+| `problem2SecondPoint.m` | 题 2：在整个保证接收安全域上采用固定 50 m 空间网格，并加入工程基准与历史 MEC 参考点；最终选择只依据连续未来播报下最坏 MEC 半径的保守上界。可选导出 CSV 表和 PNG 图。 | 返回 MEC 最优点及其对称点、MEC 证书、固定空间/角度精度、竞争候选和可行性信息；不依赖 Optimization Toolbox。 |
 | `simulation/offline/problem3OfflineSimulator.m` | 题 3 全向源的可复现实验环境，实现 `measure`、`clear` 和机器人运动/时间统计。 | 由随机种子生成源位置和接收半径；`HasGroundTruth=true`。 |
 | `problem3AllDirection.m` | 题 3 端到端策略：六边形搜索点覆盖、20 个频道扫描、机会补测、基于安全域 MEC 的自适应定位和清除。 | 可选图、结果表、种子、源数、模拟器；返回策略状态和机器人统计。 |
 | `simulation/offline/problem4OfflineSimulator.m` | 题 4 混合源离线环境；在题 3 规则上增加定向源的半平面接收约束，也支持注入固定场景。 | 提供位置、接收半径、是否定向、方向等真值。 |
@@ -52,10 +52,10 @@
 
 1. 每条带误差的方位观测被转换为两条边界射线对应的半平面。
 2. 半平面相交得到目标位置的凸可行域；题 1 报告其顶点和直径，并逐顶点检查直径圆覆盖性。
-3. 题 2 在候选第二观测点上评估最坏交会角和近似误差；几何复评把 `真实源方向 + 未来读数偏移` 转换为所有可能第二次播报方位，分别计算定位区域直径和 MEC 半径的上下界。
-4. 有限候选集先按最坏直径上界筛成短名单，再按最坏 MEC 半径上界选择最终点；MEC近似并列时，以直径上界作为次级判据。
+3. 题 2 把 `真实源方向 + 未来读数偏移` 转换为所有可能第二次播报方位，只计算定位区域最坏 MEC 半径的内外包界。
+4. 在固定 50 m 全安全域网格与两个预声明参考点组成的有限候选集中，只按最坏 MEC 半径上界选择；证书重叠时保留竞争候选，不引入其他几何指标裁决。
 
-题 2 使用 `fminimax`，因此需要 MATLAB Optimization Toolbox。`problem2SecondPoint()` 无参调用时会缓存结果；传入输出路径时会写表格或导出图像。
+题 2 不再调用 `fminimax`，只需要基础 MATLAB 数值与绘图功能。`problem2SecondPoint()` 无参调用时会缓存结果；传入输出路径时会写表格或导出图像。
 
 ### 题 3--4：巡检、定位、清除闭环
 
@@ -145,4 +145,4 @@ r4 = runQ4(1);
 - 顶层函数的可选参数按位置传递，扩展参数时应保持现有顺序，避免破坏现有调用。
 - `problem3AllDirection` 和 `problem4MixedDirection` 的局部 `cfg` 是算法假设的集中位置；修改搜索半径、接收范围、角度误差或清除阈值时，应同时复核覆盖保证与结果解释。
 - 在线适配器只允许回环地址，且 `redactedHistory()` 会移除 `robot_id`；不要绕过这一日志脱敏路径。
-- `theme`、`exportgraphics`、`jsonencode(..., PrettyPrint=true)` 等绘图/序列化调用要求相对较新的 MATLAB 版本；题 2 还需要 Optimization Toolbox。
+- `theme`、`exportgraphics`、`jsonencode(..., PrettyPrint=true)` 等绘图/序列化调用要求相对较新的 MATLAB 版本。
