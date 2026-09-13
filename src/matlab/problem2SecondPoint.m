@@ -156,8 +156,9 @@ insideBox = all(points >= lowerBounds-tolerance,2) & ...
 points = points(insideBox,:);
 feasible = false(size(points,1),1);
 for row = 1:size(points,1)
-    feasible(row) = max(activeConstraints( ...
-        points(row,:).',centers,radii,errorDeg)) <= tolerance;
+    [gap,minGap]=problem2FirstPriorClearance(points(row,:),errorDeg);
+    feasible(row)=gap>minGap&&max(activeConstraints( ...
+        points(row,:).',centers,radii,errorDeg))<=tolerance;
 end
 candidates = points(feasible,:);
 end
