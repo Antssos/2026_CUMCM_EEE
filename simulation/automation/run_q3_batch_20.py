@@ -6,6 +6,7 @@ of Q3.m.
 """
 
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import time
@@ -19,7 +20,7 @@ RUN_COUNT = 20
 
 def find_autohotkey() -> str:
     candidates = [
-        Path(r"AutoHotkey64.exe"),
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "AutoHotkey" / "v2" / "AutoHotkey64.exe",
         Path(r"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe"),
     ]
     for candidate in candidates:

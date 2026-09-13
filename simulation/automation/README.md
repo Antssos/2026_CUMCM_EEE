@@ -9,7 +9,7 @@
 agent 启动 Q3 一轮：
 
 ```powershell
-& 'AutoHotkey64.exe' '.simulation\automation\Q3PracticeOneRound.ahk'
+& "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey64.exe" ".\simulation\automation\Q3PracticeOneRound.ahk"
 ```
 
 Q4 使用同样命令，仅将脚本名替换为 `Q4PracticeOneRound.ahk`。

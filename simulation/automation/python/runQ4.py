@@ -8,7 +8,10 @@ from _official_practice_runner import run
 
 
 def main() -> int:
-    os.environ["JAMMERS_ROBOT_ID"] = "<redacted>"
+    if not os.environ.get("JAMMERS_ROBOT_ID") and "--robot-id" not in sys.argv[1:]:
+        robot_id = input("请输入 JAMMERS_ROBOT_ID（参赛队号）: ").strip()
+        if robot_id:
+            os.environ["JAMMERS_ROBOT_ID"] = robot_id
     return run(4, sys.argv[1:])
 
 

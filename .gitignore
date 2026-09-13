@@ -1,4 +1,4 @@
-# 操作系统和编辑器
+# 操作系统与编辑器
 .DS_Store
 Thumbs.db
 Desktop.ini
@@ -25,6 +25,7 @@ ENV/
 build/
 dist/
 *.egg-info/
+node_modules/
 
 # MATLAB
 *.asv
@@ -33,7 +34,7 @@ slprj/
 codegen/
 *.mex*
 
-# LaTeX 辅助文件和临时产物
+# LaTeX 辅助文件与临时产物
 *.aux
 *.bbl
 *.bcf
@@ -50,7 +51,7 @@ codegen/
 *.toc
 *.vrb
 
-# 默认不提交的本地数据和生成结果；可用 git add -f 明确选择公开文件
+# 本地数据与运行时生成结果（需公开的文件可用 git add -f 显式加入）
 data/raw/*
 !data/raw/.gitkeep
 results/generated/*
@@ -58,14 +59,16 @@ results/generated/*
 figures/generated/*
 !figures/generated/.gitkeep
 
-# 临时目录、压缩包和本地配置
+# 临时目录、本地实验与隐私文件
 tmp/
 temp/
 history/
+local/
 *.tmp
 *.bak
 *.zip
 *.7z
+*.rar
 .env
 .env.*
 !.env.example
@@ -73,20 +76,25 @@ secrets/
 credentials/
 *.pem
 *.key
-参考/
 
-# 2025 A题各问详解的本地结果、测试和历史记录
-25A/
-local/
-
-# 官方仿真器及其运行时文件（不提交）
-simluation/
-# 官方仿真器及其运行时文件（不提交）=
+# 仿真器二进制与运行时日志
 simulation/automation/csv/*.csv
 simulation/automation/history/
 simulation/automation/**/__pycache__/
 simulation/Jammers-simulator-full/
-.matlab_pref_q12/
+
+# 归档参考与内部工作区目录
+参考/
+ref/
+000push/
+push/
+.agents/
 .codex_tools/
 tools/
-000push/
+task/要求/
+task/AI工作流_题意与仿真接口.md
+task/仿真软件使用说明_人话版.md
+notebooks/v1.md
+notebooks/v2.md
+notebooks/v3.md
+notebooks/v4.md

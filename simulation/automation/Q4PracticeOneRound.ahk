@@ -15,7 +15,7 @@ Config := {
     ; MATLAB executable and the batch bridge supplied beside this script.
     MatlabExe: "C:\Program Files\MATLAB\R2025b\bin\matlab.exe",
     MatlabScript: A_ScriptDir "\Q4.m",
-    MatlabWorkingDir: ".src\matlab",
+    MatlabWorkingDir: A_ScriptDir "\..\..\src\matlab",
 
     ; All coordinates are TARGET WINDOW CLIENT coordinates. Fill with F8.
     StartQ4: {X: 1169, Y: 1199},          ; "开始问题4演练测试"

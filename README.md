@@ -1,53 +1,72 @@
-# CUMCM_EEE
+# 2026 CUMCM Problem B — 无线电干扰源定位与清除
 
-数学建模资料与实验工作区。
+2026 年高教社杯全国大学生数学建模竞赛 B 题（无线电干扰源定位与清除）求解代码、离线仿真器、实验数据、图表与技术报告仓库。
 
-## 目录约定
+## 问题概览
+
+- **问题 1（静态测向定位与反例分析）**：基于带界测向误差的半平面交会构建可行定位多边形，分析直径圆与最小包络圆（MEC）在最坏误差界上的性质（[problem1Localization.m](src/matlab/problem1Localization.m)）。
+- **问题 2（第二观测点鲁棒选点）**：在保证下一站接收信号的可行域内，结合鲁棒直径粗筛与最坏 MEC 复评选择第二观测点（[problem2FirstPriorClearance.m](src/matlab/problem2FirstPriorClearance.m)、[problem2SecondPoint.m](src/matlab/problem2SecondPoint.m)）。
+- **问题 3（全向干扰源自主搜索与清除）**：面向未知数量与位置的 10–16 个全向干扰源，采用 100 m 单元覆盖证书、安全移动、正负信号半平面收缩、$\beta=0.8$ 保证收缩与有限试探清除策略（[problem3AllDirection.m](src/matlab/problem3AllDirection.m)）。
+- **问题 4（全向与定向混合干扰源联合求解）**：将状态空间扩展为“位置 × 发射方向”，联合全向/定向外包集合、阴影推断、双探针收缩与光学覆盖完成混合干扰源清除（[problem4MixedDirection.m](src/matlab/problem4MixedDirection.m)、[q4JointFeasibleSet.m](src/matlab/q4JointFeasibleSet.m)）。
+
+## 目录结构
 
 ```text
-├─ 25A/       25A 项目（已忽略，不纳入常规提交）
-├─ 参考/      历年题目、论文、课程资料（已忽略）
-├─ local/     个人实验与仿真器文件（已忽略）
-├─ simulation/ 仿真自动化、Q3/Q4入口、离线环境与运行CSV
-├─ figures/   生成完成、可复用的图表
-├─ data/      模型运行产生并整理后的数据结果
-├─ notebooks/ 参考方案、思路和实验笔记
-├─ ref/       参考论文及相关资料
-├─ reports/   论文 Markdown 与报告草稿
-├─ results/   可交付的模型结果与汇总文件
-├─ src/       需要写入论文或作为正式项目代码的 MATLAB/Python
-├─ task/      与当前题干直接相关的附件、题目理解和 AI 工作流
-└─ tmp/       AI 脚本、操作日志和临时文件
+├─ src/
+│  ├─ matlab/      核心求解算法、几何工具与离线随机流实现
+│  └─ python/      论文几何配图与统计图生成脚本
+├─ tests/        MATLAB 单元测试与边界验证用例
+├─ simulation/
+│  ├─ offline/     问题 3、4 独立离线仿真器
+│  └─ automation/  仿真器批量运行与自动化适配器（支持环境变量配置）
+├─ data/           整理后的问题 1–4 数值结果与离线验证 CSV
+├─ results/        问题 3、4 批量仿真与正式测试汇总结果
+├─ figures/        论文主图与补充配图（含 PDF/PNG 与清单）
+├─ notebooks/      问题 1–4 建模思路与方案详解文档
+├─ reports/        各问技术报告与验证分析文档
+└─ task/           竞赛原题（B题.pdf）与官方附件
 ```
 
-## 使用规则
+## 快速开始
 
-- `25A/`、`参考/`、`local/` 是本地资料区，默认不参与 Git 推送。
-- `figures/` 只放已经生成并确认可用的图；运行过程中的图片放 `tmp/`。
-- `data/` 只保存跑出来并整理过的数据结果；原始或临时数据留在对应本地实验目录。
-- `notebooks/` 用于参考方案和思路记录，不放正式源代码。
-- `ref/` 用于参考论文及其配套资料。
-- `reports/` 用于论文 Markdown 和报告草稿；正式 Word 论文位于 OneDrive 的论文目录，不复制进本仓库。
-- `simulation/` 集中 Q3/Q4 的 MATLAB 入口与对应 AHK 演练启动器，运行相应小问的 AHK 即可启动该小问；离线环境和 CSV 细节见目录内说明。
-- `src/` 只放需要写进论文、可复现且准备长期维护的算法代码。
-- `task/` 保存题干相关的输入文件、题意理解和 AI 工作流文档。
-- `tmp/` 集中保存 AI 生成脚本、操作日志和中间产物，避免无用代码污染 Git 推送范围。
-- 自己做实验的代码保存在 `local/`，不要直接塞进 `src/`。
-- AI 进行版本迭代时，优先在对应目录直接更新；过程脚本和日志仍统一放入 `tmp/`。
+### 1. 环境要求
 
-### 版本迭代备份规则（强制）
+- **MATLAB**（推荐 R2023b 及以上版本，用于运行求解算法、离线仿真与单元测试）
+- **Python 3.10+**（可选，用于生成配图或运行自动化脚本，依赖 `numpy`、`matplotlib` 等）
 
-AI 重构或修改任何文件（Markdown、代码、Word、表格等）时，必须按以下顺序执行：
+### 2. 运行离线求解与单元测试（MATLAB）
 
-1. 在源文件所在目录创建 `history/`（不存在时创建）；
-2. 将修改前的源文件完整复制到该目录，保留可识别的版本名或时间戳；
-3. 直接在原源文件上修改，不以副本替代源文件；
-4. `history/` 已加入 `.gitignore`，备份仅用于回滚，不进入常规提交。
+将 `src/matlab` 与 `simulation/offline` 加入 MATLAB 路径后即可运行各问函数与测试：
 
-## AI 工作方式
+```matlab
+addpath('src/matlab', 'simulation/offline', 'tests');
 
-先读取本文件，再按任务进入最小必要目录。题干与附件从 `task/` 读取；参考资料从 `ref/`、`参考/`读取；正式代码写入 `src/`；实验代码和仿真器使用 `local/`；测试日志和临时脚本写入 `tmp/`；最终图表、数据和报告分别归档到 `figures/`、`data/`、`reports/` 或 `results/`。
+% 运行单元测试
+runtests('tests');
+```
 
-提交前检查 `git status` 和 `git diff --check`，确认没有把密码、令牌、个人信息、缓存、日志、临时脚本或大型二进制文件加入提交。
+有关 MATLAB 入口的详细参数说明，参见 [src/matlab/README.md](src/matlab/README.md)。
 
-每次写完代码，进行官方仿真的过程中需要仔细阅读'task\AI工作流_题意与仿真接口.md'，根目录下的代码结构是主代码结构，local\的每一个文件夹都是一个独立且完整的另一个算法，你要确保其不会污染主代码
+### 3. 运行批量仿真脚本（可选）
+
+`simulation/automation/` 提供了离线与本地演练仿真器的自动化启动脚本。如需连接本地演练接口，请通过环境变量 `JAMMERS_ROBOT_ID` 提供队号，勿将个人或队伍标识硬编码进代码：
+
+```powershell
+$env:JAMMERS_ROBOT_ID = "<your_robot_id>"
+python simulation/automation/python/runQ3.py
+```
+
+详细说明参见 [simulation/README.md](simulation/README.md) 与 [simulation/automation/README.md](simulation/automation/README.md)。
+
+### 4. 生成论文配图（Python）
+
+```powershell
+python src/python/generate_problem12_figures.py
+python src/python/generate_paper_geometric_figures.py
+python src/python/generate_paper_supplement_figures.py
+```
+
+## 相关文档
+
+- 方案详解：[第一问](notebooks/第一问方案解释.md) | [第二问](notebooks/第二问方案解释.md) | [第三问](notebooks/第三问方案解释.md) | [第四问](notebooks/第四问方案解释.md)
+- 技术报告：[问题一](reports/问题1/report.md) | [问题二](reports/问题2/report.md) | [问题三](reports/问题3/report.md) | [问题四](reports/问题4/report.md)
