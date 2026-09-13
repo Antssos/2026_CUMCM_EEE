@@ -5,7 +5,7 @@ if nargin<2, resultFile=""; end
 if nargin<3, seed=20260911; end
 if nargin<4, sourceCount=12; end
 cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
-    CellSide=100,ClearRadius=19.9,GainArea=5e5,Beta=.8,Movable=true, ...
+    CellSide=100,ClearRadius=20,GainArea=5e5,Beta=.8,Movable=true, ...
     RouteMode="multistart",RouteDiscount=1,OpticalRadius=80, ...
     OpticalAttempts=2,ShareSine=.12,ProjectedClear=true,AnchorRadius=1300, ...
     Speed=5,MinSourceCount=10,MaxSourceCount=16);
@@ -95,7 +95,6 @@ result=struct(Seed=seed,SourceCount=reportedCount,ClearedCount=cleared,ClearRate
 if strlength(resultFile)>0, writeResult(result,resultFile); end
 if strlength(figureFile)>0, drawResult(result,figureFile,cfg,cells); end
 end
-
 function [cells,anchors]=coverageGeometry(cfg)
 s=cfg.CellSide; cells=zeros(0,2);
 gridCount=ceil(2*cfg.TargetRadius/s);
@@ -112,7 +111,6 @@ rho=cfg.AnchorRadius; a=(0:60:300).'; anchors=[0 0;rho*cosd(a),rho*sind(a)];
 assert(all(min(distanceMatrix(cells,anchors),[],2)+s/sqrt(2)<1000), ...
     "Q3 fallback layout lacks a coverage certificate");
 end
-
 function [states,missing]=scanStation(states,simulator,p,missing,cells,cfg)
 for ch=find([states.Status]=="UNKNOWN"), [states(ch),~]=measure(states(ch),simulator,p,ch,cfg); end
 missing(distanceMatrix(cells,p)<=1000-cfg.CellSide/sqrt(2)-1e-5)=false;
@@ -128,7 +126,6 @@ for ch=find([states.Status]=="FOUND")
     end
 end
 end
-
 function unvisited=pruneStations(unvisited,anchors,cells,missing,cfg)
 R=1000-cfg.CellSide/sqrt(2)-1e-5;
 while numel(unvisited)>1
@@ -142,7 +139,6 @@ while numel(unvisited)>1
     unvisited(redundant)=[];
 end
 end
-
 function [kind,id,q,cert,unvisited]=nextAction(unvisited,anchors,cells,missing,current,states,needSearch,cfg)
 kind=""; id=[]; q=[]; cert=[]; targets=find([states.Status]=="FOUND");
 anchorIds=unvisited; if ~needSearch, anchorIds=[]; end
@@ -182,11 +178,9 @@ for candidate=anchorIds
 end
 if kind=="anchor", unvisited(unvisited==id)=[]; end
 end
-
 function points=targetCenters(states,targets)
 if isempty(targets), points=zeros(0,2); else, points=vertcat(states(targets).MecCenter); end
 end
-
 function q=projectSegment(origin,goal,centers,R)
 v=goal-origin; aa=dot(v,v); t=1;
 if aa<eps||isempty(centers), q=goal; return; end
@@ -196,7 +190,6 @@ for z=centers.'
 end
 q=origin+max(0,t-1e-9)*v;
 end
-
 function [state,trace]=localize(state,simulator,ch,cfg)
 trace=struct('Channel',{},'Before',{},'After',{},'Bound',{},'Query',{});
 while state.Status=="FOUND"
@@ -232,7 +225,6 @@ while state.Status=="FOUND"
     if state.ContractionCount>100, state.Status="UNRESOLVED"; end
 end
 end
-
 function [state,type]=measure(state,simulator,p,ch,cfg)
 reply=simulator.measure(p,ch,cfg); type=reply.Type;
 if type=="no_signal"
@@ -245,7 +237,6 @@ else
 end
 if state.Status=="FOUND"&&~isempty(state.PositivePoints), state=refresh(state,cfg); end
 end
-
 function state=refresh(state,cfg)
 P=diskPolygon([0 0],cfg.TargetRadius,2.5);
 for i=1:size(state.PositivePoints,1)
@@ -263,7 +254,6 @@ if isempty(P), error("Q3 feasible region became empty"); end
 state.SafePolygon=P; [state.MecCenter,state.MecRadius]=minimumEnclosingCircle2D(P);
 state.MecHistory(end+1)=state.MecRadius;
 end
-
 function P=intersectDisk(P,c,r,step)
 a=(0:step:360-step).'; n=[cosd(a),sind(a)];
 for k=1:size(n,1), P=clip(P,n(k,:),dot(n(k,:),c)+r/cosd(step/2)); end
@@ -271,7 +261,6 @@ end
 function P=diskPolygon(c,r,step)
 a=(0:step:360-step).'; P=c+r/cosd(step/2)*[cosd(a),sind(a)];
 end
-
 function q=certifiedClearPoint(current,P,center,radius,limit)
 % Nearest point that clears every location in the feasible polygon.
 if radius>limit+1e-8, error("Q3 clear region exceeds radius"); end
@@ -307,7 +296,6 @@ for i=1:m
     if iq, out(end+1,:)=q; end %#ok<AGROW>
 end
 end
-
 function [count,rate,passed]=truthMetrics(simulator,states,sourceCount,cleared)
 if ~simulator.HasGroundTruth, count=nan; rate=nan; passed=nan; return; end
 ok=true(20,1);
@@ -321,7 +309,6 @@ function d=pathLength(P), d=sum(vecnorm(diff(P),2,2)); end
 function D=distanceMatrix(A,B)
 D=sqrt((A(:,1)-B(:,1).').^2+(A(:,2)-B(:,2).').^2);
 end
-
 function writeResult(r,file)
 T=table(r.Seed,r.SourceCount,r.ClearedCount,r.ClearRate,r.CoverageWorstDistance, ...
     r.SearchRouteLength,r.Robot.Distance,r.Robot.VirtualTime,r.Robot.MeasureCount, ...
@@ -337,7 +324,6 @@ T=table(r.Seed,r.SourceCount,r.ClearedCount,r.ClearRate,r.CoverageWorstDistance,
     "max_source_count_reached","completion_reason","remaining_cells", ...
     "optical_trials","failed_optical_attempts"]); writetable(T,file);
 end
-
 function drawResult(r,file,cfg,cells)
 f=figure(Visible="off",Color="w",Position=[50 50 1350 520]); theme(f,"light"); tiledlayout(1,2);
 nexttile; t=linspace(0,2*pi,500); plot(cfg.TargetRadius*cos(t),cfg.TargetRadius*sin(t),'k-'); hold on

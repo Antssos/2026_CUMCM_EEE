@@ -1,21 +1,17 @@
 function [center, radius, supportIndices] = minimumEnclosingCircle2D(points)
 %MINIMUMENCLOSINGCIRCLE2D 求有限二维点集的最小包围圆。
 %   圆由一个、两个或三个输入点支撑；适合交会定位产生的小顶点集。
-
 arguments
     points (:,2) double {mustBeFinite}
 end
-
 if isempty(points)
     error("minimumEnclosingCircle2D:Empty", "空点集没有最小包围圆。");
 end
-
 n = size(points, 1);
 tol = 1e-10 * max(1, max(abs(points), [], "all"));
 center = [nan, nan];
 radius = inf;
 supportIndices = zeros(1, 0);
-
 for i = 1:n
     consider(points(i, :), 0, i);
 end
@@ -40,7 +36,6 @@ for i = 1:n-2
         end
     end
 end
-
     function consider(candidateCenter, candidateRadius, candidateSupport)
         distances = hypot(points(:,1)-candidateCenter(1), ...
             points(:,2)-candidateCenter(2));

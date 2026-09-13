@@ -7,7 +7,6 @@ switch action
     otherwise, error("Unknown Q4 joint-model action");
 end
 end
-
 function [poly,branches,meta]=update(poly,pos,neg,binsDeg)
 pos=unique(pos,"rows","stable"); neg=unique(neg,"rows","stable");
 if isempty(neg)
@@ -57,11 +56,9 @@ poly=convexHull(vertices);
 meta=struct(Forced=forced,RhoLower=lower,OmniPossible=~isempty(omni), ...
     Active=true,BranchCount=numel(branches));
 end
-
 function B=emptyBranches
 B=struct('Lo',{},'Hi',{},'Polygon',{});
 end
-
 function [forced,lower]=forceShadow(poly,pos,neg)
 lower=1000;
 for p=pos.', lower=max(lower,pointPolygonDistance(p.',poly)-2e-6); end
@@ -75,7 +72,6 @@ for s=neg.'
     if yes, forced(end+1,:)=s.'; end %#ok<AGROW>
 end
 end
-
 function arcs=intersectArcs(arcs,angle,half)
 left=mod(angle-half,2*pi); right=mod(angle+half,2*pi);
 if left<=right, permit=[left right]; else, permit=[0 right;left 2*pi]; end
@@ -88,12 +84,10 @@ for a=arcs.'
 end
 arcs=out;
 end
-
 function values=maxDistance(poly,points)
 values=zeros(size(points,1),1);
 for i=1:size(points,1), values(i)=max(vecnorm(poly-points(i,:),2,2)); end
 end
-
 function out=rangePiece(poly,pos,s)
 out=poly;
 for p=pos.'
@@ -103,7 +97,6 @@ for p=pos.'
 end
 out=exteriorHull(out,s,1000);
 end
-
 function out=exteriorHull(poly,c,r)
 if isempty(poly), out=poly; return; end
 r=max(0,r-2e-5); f=sum((poly-c).^2,2)-r^2;
@@ -120,7 +113,6 @@ for i=1:m
 end
 out=convexHull(pts);
 end
-
 function out=intersection(poly,other)
 out=poly; if isempty(poly)||isempty(other), out=zeros(0,2); return; end
 if size(other,1)<3, return; end
@@ -130,12 +122,10 @@ for i=1:m
     out=clip(out,n,dot(n,a)+2e-6); if isempty(out), return; end
 end
 end
-
 function out=convexHull(points)
 if size(points,1)<3, out=unique(points,"rows"); return; end
 k=convhull(points(:,1),points(:,2),"Simplify",true); out=points(k(1:end-1),:);
 end
-
 function out=clip(poly,n,b)
 out=zeros(0,2); m=size(poly,1); if m==0, return; end
 for i=1:m
@@ -144,7 +134,6 @@ for i=1:m
     if iq, out(end+1,:)=q; end %#ok<AGROW>
 end
 end
-
 function yes=shadowEverywhere(q,branches)
 yes=~isempty(branches);
 for b=branches
@@ -152,7 +141,6 @@ for b=branches
     if max((q-P)*n.'+e*vecnorm(q-P,2,2))>=-2e-6, yes=false; return; end
 end
 end
-
 function probability=predictedVisible(q,branches)
 if isempty(branches), probability=.5; return; end
 weight=0; hit=0;
@@ -163,7 +151,6 @@ for b=branches
 end
 probability=hit/max(weight,eps);
 end
-
 function d=pointPolygonDistance(p,P)
 if inpolygon(p(1),p(2),P(:,1),P(:,2)), d=0; return; end
 d=inf;

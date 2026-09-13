@@ -24,7 +24,6 @@ end
 scores=cellfun(@(p)routeScore(start,points,p,discount),paths);
 [~,i]=min(scores); order=paths{i}; value=scores(i);
 end
-
 function order=nearest(start,points)
 order=zeros(1,size(points,1)); left=1:size(points,1); p=start;
 for i=1:numel(order)
@@ -37,7 +36,6 @@ for i=1:numel(order)
     order(i)=selected; p=points(selected,:); left(j)=[];
 end
 end
-
 function path=twoOpt(start,points,path)
 for pass=1:12
     changed=false;
@@ -56,7 +54,6 @@ for pass=1:12
     if ~changed, break; end
 end
 end
-
 function path=relocate(start,points,path)
 for pass=1:3
     best=-1e-7; move=[];
@@ -78,7 +75,6 @@ for pass=1:3
     k=path(move(1)); path(move(1))=[]; path=[path(1:move(2)),k,path(move(2)+1:end)];
 end
 end
-
 function value=routeScore(start,points,order,discount)
 value=0; p=start; weight=1;
 for k=order

@@ -33,7 +33,6 @@ options.NoiseSeed=double(options.NoiseSeed);
 options.ErrorMode=mode;
 options.QuantizeBearing=logical(options.QuantizeBearing);
 end
-
 function validateSeed(value,name)
 if ~isnumeric(value)||~isscalar(value)||~isfinite(value)||value<0|| ...
         value>2^32-1||value~=fix(value)

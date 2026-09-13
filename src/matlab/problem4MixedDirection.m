@@ -6,7 +6,7 @@ if nargin<3, seed=20260911; end
 if nargin<4, sourceCount=12; end
 if nargin<5, scenario=[]; end
 cfg=struct(TargetRadius=1800,ReceiveMin=1000,ReceiveMax=1500,BearingError=1, ...
-    CellSide=50,ClearRadius=19.9,Beta=.7,Gain=60,Movable=true,MoveCandidates=1, ...
+    CellSide=50,ClearRadius=20,Beta=.7,Gain=60,Movable=true,MoveCandidates=1, ...
     RouteMode="wide",RouteDiscount=1,OpticalRadius=50,OpticalAttempts=1, ...
     ProbeFraction=.35,ShareSine=0,DeferRadius=350,BinsDeg=3,Speed=5, ...
     MaxSourceCount=16,CenterProbeRadius=999.9,CenterProbeAttempts=0);
@@ -98,7 +98,6 @@ result=struct(Seed=seed,SourceCount=reportedCount,DirectionalCount=directionalCo
 if strlength(resultFile)>0, writeResult(result,resultFile); end
 if strlength(figureFile)>0, drawResult(result,figureFile,cfg,cells); end
 end
-
 function [cells,anchors]=coverageGeometry(cfg)
 s=cfg.CellSide; n=round(3600/s); cells=zeros(0,2);
 for i=0:n-1
@@ -128,15 +127,12 @@ anchors=[0 0;522.527398519474 0;161.469846169048 496.953087304701; ...
 [I,M]=emptyCoverage(cells); for p=anchors.', [I,M]=addCoverage(I,M,cells,p.',cfg); end
 assert(~any(M),"Q4 layout lacks continuous direction coverage");
 end
-
 function count=discoveredSourceCount(states)
 count=sum([states.Status]=="FOUND"|[states.Status]=="CLEARED");
 end
-
 function [intervals,missing]=emptyCoverage(cells)
 intervals=repmat({zeros(0,2)},size(cells,1),1); missing=true(size(cells,1),1);
 end
-
 function [states,intervals,missing]=scanStation(states,simulator,p,intervals,missing,cells,cfg)
 for ch=find([states.Status]=="UNKNOWN")
     [states(ch),~]=measure(states(ch),simulator,p,ch,cfg);
@@ -158,7 +154,6 @@ for ch=find([states.Status]=="FOUND")
     end
 end
 end
-
 function [intervals,missing]=addCoverage(intervals,missing,cells,p,cfg)
 for i=find(missing).'
     arcs=contribution(cells(i,:),p,cfg); if isempty(arcs), continue; end
@@ -166,7 +161,6 @@ for i=find(missing).'
     if sum(diff(intervals{i},1,2))>=2*pi-1e-10, missing(i)=false; end
 end
 end
-
 function gain=coverageGain(intervals,missing,cells,p,cfg)
 gain=0;
 for i=find(missing).'
@@ -175,14 +169,12 @@ for i=find(missing).'
 end
 gain=gain/(2*pi)*(cfg.CellSide/100)^2;
 end
-
 function arcs=contribution(z,p,cfg)
 d=cfg.CellSide/sqrt(2); r=norm(p-z); arcs=zeros(0,2);
 if r<=d+1e-5||r>1000-d-1e-5, return; end
 phi=mod(atan2(p(2)-z(2),p(1)-z(1)),2*pi); h=acos((d+1e-5)/r); a=phi-h; b=phi+h;
 if a<0, arcs=[0 b;a+2*pi 2*pi]; elseif b>2*pi, arcs=[0 b-2*pi;a 2*pi]; else, arcs=[a b]; end
 end
-
 function out=mergeArcs(arcs)
 if isempty(arcs), out=arcs; return; end
 arcs=sortrows(arcs,1); out=arcs(1,:);
@@ -190,7 +182,6 @@ for a=arcs(2:end,:).'
     if a(1)>out(end,2)+1e-13, out(end+1,:)=a.'; else, out(end,2)=max(out(end,2),a(2)); end %#ok<AGROW>
 end
 end
-
 function out=complement(arcs)
 arcs=mergeArcs(arcs); out=zeros(0,2); last=0;
 for a=arcs.'
@@ -199,7 +190,6 @@ for a=arcs.'
 end
 if last<2*pi-1e-13, out(end+1,:)=[last 2*pi]; end
 end
-
 function [kind,id,q,cert,unvisited]=nextAction(unvisited,anchors,cells,intervals,missing,current,states,needSearch,cfg)
 kind=""; id=[]; q=[]; cert=[];
 targets=find([states.Status]=="FOUND");
@@ -249,11 +239,9 @@ for taskIndex=anchorOrder
 end
 if kind=="anchor", unvisited(unvisited==id)=[]; end
 end
-
 function points=targetCenters(states,targets)
 if isempty(targets), points=zeros(0,2); else, points=vertcat(states(targets).MecCenter); end
 end
-
 function [centers,planes,records]=requiredConstraints(k,remaining,anchors,cells,intervals,missing,cfg)
 centers=zeros(0,2); planes=zeros(0,3); records=[]; d=cfg.CellSide/sqrt(2);
 for i=find(missing).'
@@ -270,7 +258,6 @@ for i=find(missing).'
     end
 end
 end
-
 function q=projectCertified(origin,goal,centers,planes,R)
 v=goal-origin; aa=dot(v,v); t=1; if aa<eps, q=origin; return; end
 for z=centers.'
@@ -283,7 +270,6 @@ for h=planes.'
 end
 q=origin+max(0,t-1e-9)*v;
 end
-
 function [state,trace]=localize(state,simulator,ch,cfg)
 trace=struct('Channel',{},'CutFraction',{},'OldWidth',{},'NewWidth',{},'Positive',{});
 while state.Status=="FOUND"
@@ -363,7 +349,6 @@ while state.Status=="FOUND"
     if state.PairRounds>24, state.Status="UNRESOLVED"; end
 end
 end
-
 function [cut,probes,bound,fraction]=choosePair(state,current,anchor,u,v,b,cfg)
 slope=tan(deg2rad(cfg.BearingError)); ratios=[]; near=false;
 for g=state.SafePolygon.'
@@ -383,12 +368,10 @@ if isempty(best)
     bound=max(distanceMatrix(probes,state.SafePolygon),[],"all");
 else, cut=best(2); bound=best(3); fraction=best(4); end
 end
-
 function points=opticalCover(anchor,u,v,b,r)
 width=b(2)-b(1); height=2*sqrt(max(0,r^2-(width/2)^2)); n=max(1,ceil((b(4)-b(3))/height));
 y=b(3)+((1:n)-.5)'*(b(4)-b(3))/n; points=anchor+mean(b(1:2))*u+y*v;
 end
-
 function [anchor,u,v,bestBounds]=bestFrame(state)
 best=inf;
 for i=1:size(state.PositivePoints,1)
@@ -398,7 +381,6 @@ for i=1:size(state.PositivePoints,1)
 end
 anchor=bestAnchor; u=bestU; v=bestV;
 end
-
 function [state,type]=measure(state,simulator,p,ch,cfg)
 reply=simulator.measure(p,ch,cfg); type=reply.Type;
 if type=="no_signal"
@@ -411,7 +393,6 @@ else
 end
 if state.Status=="FOUND"&&~isempty(state.PositivePoints), state=refresh(state,cfg); end
 end
-
 function state=refresh(state,cfg)
 P=state.SafePolygon;
 if isempty(P), P=diskPolygon([0 0],cfg.TargetRadius,2.5); end
@@ -426,7 +407,6 @@ state.SafePolygon=P; state.Branches=branches; state.JointMeta=meta;
 if meta.Active&&~meta.OmniPossible, state.DirectedCertified=true; end
 state=refreshMec(state);
 end
-
 function state=refreshMec(state)
 if isempty(state.SafePolygon), error("Q4 feasible region became empty"); end
 [state.MecCenter,state.MecRadius]=minimumEnclosingCircle2D(state.SafePolygon); state.MecHistory(end+1)=state.MecRadius;
@@ -446,7 +426,6 @@ for i=1:m
     if iq, out(end+1,:)=q; end %#ok<AGROW>
 end
 end
-
 function [count,directional,rate,passed]=truthMetrics(simulator,states,sourceCount,cleared)
 if ~simulator.HasGroundTruth
     count=sum([states.Status]=="CLEARED"|[states.Status]=="UNRESOLVED");
@@ -464,7 +443,6 @@ function D=distanceMatrix(A,B)
 if isempty(A)||isempty(B), D=zeros(size(A,1),size(B,1)); return; end
 D=sqrt((A(:,1)-B(:,1).').^2+(A(:,2)-B(:,2).').^2);
 end
-
 function writeResult(r,file)
 T=table(r.Seed,r.SourceCount,r.DirectionalCount,r.ClearedCount,r.ClearRate, ...
     r.GuaranteeGridPointCount,r.GuaranteeCoverageRadius,r.SearchRouteLength, ...
@@ -483,7 +461,6 @@ T=table(r.Seed,r.SourceCount,r.DirectionalCount,r.ClearedCount,r.ClearRate, ...
     "max_source_count_discovered","completion_reason","remaining_cells","optical_trials", ...
     "failed_optical_attempts"]); writetable(T,file);
 end
-
 function drawResult(r,file,cfg,cells)
 f=figure(Visible="off",Color="w",Position=[50 50 1500 520]); theme(f,"light"); tiledlayout(1,3); t=linspace(0,2*pi,500);
 nexttile; plot(cfg.TargetRadius*cos(t),cfg.TargetRadius*sin(t),'k-'); hold on; scatter(cells(:,1),cells(:,2),3,[.88 .88 .88],'filled');
